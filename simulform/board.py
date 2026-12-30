@@ -98,14 +98,36 @@ class Pad:
     plated: bool = True
     polygon: Geometry | None = None
     hole_center: XY | None = None
+    # Only nonuniform pads store a contour per layer. A removed land has
+    # an empty contour; the plated hole still spans the entire pad stack.
+    lands: tuple[Geometry, ...] = ()
 
     @property
     def name(self):
         return f"{self.ref}.{self.number}" if self.ref else self.ident
 
-    def outer(self):
+    def land_groups(self):
+        """Group identical contours for rendering or indexing a single pad."""
+        if not self.lands:
+            yield self.layers, self.outer()
+            return
+        groups = {}
+        for layer, shape in zip(self.layers, self.lands, strict=True):
+            if not shape.is_empty:
+                groups.setdefault(shape, []).append(layer)
+        for shape, layers in groups.items():
+            yield tuple(layers), shape
+
+    def outer(self, layer: int | None = None):
+        if layer is not None:
+            if layer not in self.layers:
+                return Polygon()
+            if self.lands:
+                return self.lands[self.layers.index(layer)]
         if self.polygon is not None:
             return self.polygon
+        if self.width <= 0 or self.height <= 0:
+            return Polygon()
         if self.kind == "oval":
             return capsule(self.pos, self.width, self.height, self.angle)
         x, y = self.width * 0.5, self.height * 0.5
@@ -136,8 +158,8 @@ class Pad:
             self.hole_center or self.pos, max(self.slot, self.drill), self.drill, self.slot_angle
         )
 
-    def shape(self):
-        s = self.outer()
+    def shape(self, layer: int | None = None):
+        s = self.outer(layer)
         return s.difference(self.hole()) if self.drill else s
 
 
@@ -267,7 +289,11 @@ class Board:
         for p in self.pads:
             if not (p.layers and min(p.layers) >= 0 and max(p.layers) < len(self.layers)):
                 self.warn("焊盘所在层无效", p.net, p.ident)
-            if not (p.width > 0 and p.height > 0):
+            if p.lands and len(p.lands) != len(p.layers):
+                raise DesignError(f"{p.name} 焊盘图形与层数不一致")
+            if p.lands and all(g.is_empty for g in p.lands):
+                self.warn("焊盘所有铜层均无焊环", p.net, p.ident)
+            elif not p.lands and not (p.width > 0 and p.height > 0):
                 self.warn("焊盘尺寸无效", p.net, p.ident)
         for t in self.traces:
             if t.width <= 0 or len(t.points) < 2 or not 0 <= t.layer < len(self.layers):

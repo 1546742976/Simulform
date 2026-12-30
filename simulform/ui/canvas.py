@@ -101,6 +101,7 @@ class Canvas(QWidget):
         self.holes = []
         self.net_names = defaultdict(list)
         self.objects = []
+        self.hit_layers = {}
         hit = []
         bounds = defaultdict(list)
         for t in board.traces:
@@ -115,18 +116,23 @@ class Canvas(QWidget):
         for s in board.silk:
             self.silk[s.layer].append((s.width, linestring(s.points)))
         for obj in [*board.pads, *board.vias]:
-            outer = (
-                obj.outer()
+            groups = (
+                obj.land_groups()
                 if isinstance(obj, Pad)
-                else sh.Point(obj.pos).buffer(obj.diameter / 2, quad_segs=10)
+                else [(obj.layers, sh.Point(obj.pos).buffer(obj.diameter / 2, quad_segs=10))]
             )
-            self.pads.append((obj, path(outer)))
-            if isinstance(obj, Pad):
-                bounds[obj.ref].append(outer)
+            for layers, outer in groups:
+                if outer.is_empty:
+                    continue
+                self.pads.append((obj, layers, path(outer)))
+                if isinstance(obj, Pad):
+                    bounds[obj.ref].append(outer)
+                    if obj.lands:
+                        self.hit_layers[len(hit)] = layers
+                self.objects.append(obj)
+                hit.append(outer)
             if obj.drill:
                 self.holes.append((obj, path(obj.hole())))
-            self.objects.append(obj)
-            hit.append(outer)
         self.boxes = {ref: rect(sh.union_all(shapes)) for ref, shapes in bounds.items() if ref}
         self.tree = sh.STRtree(hit)
         self.ref_order = sorted(
@@ -216,7 +222,7 @@ class Canvas(QWidget):
         matches = []
         for i in self.tree.query(p, predicate="dwithin", distance=3 / self.scale):
             obj = self.objects[i]
-            layers = obj.layers if isinstance(obj, (Pad, Via)) else (obj.layer,)
+            layers = self.hit_layers.get(i, obj.layers) if isinstance(obj, (Pad, Via)) else (obj.layer,)
             if not self.visible.intersection(layers):
                 continue
             priority = (
@@ -480,8 +486,8 @@ class Canvas(QWidget):
         gold.setCoordinateMode(gold.CoordinateMode.ObjectBoundingMode)
         for stop, tint in [(0, "#d5a05e"), (0.37, "#f9cf85"), (0.68, "#ffdf9c"), (1, "#e2ad65")]:
             gold.setColorAt(stop, QColor(tint))
-        for obj, shape in self.pads:
-            if not self.visible.intersection(obj.layers):
+        for obj, layers, shape in self.pads:
+            if not self.visible.intersection(layers):
                 continue
             isvia = isinstance(obj, Via)
             selected = focus and obj.net == focus
@@ -505,10 +511,13 @@ class Canvas(QWidget):
             p.setBrush(Qt.NoBrush)
             p.setPen(pen("#fff9c6", 2 / self.scale))
             obj = self.selected
-            radius = (
-                0.55 * (max(obj.width, obj.height) if isinstance(obj, Pad) else obj.diameter)
-                + 5 / self.scale
-            )
+            size = max(obj.width, obj.height) if isinstance(obj, Pad) else obj.diameter
+            if isinstance(obj, Pad) and obj.lands:
+                land = obj.outer(self.layer)
+                if not land.is_empty:
+                    x0, y0, x1, y1 = land.bounds
+                    size = max(x1 - x0, y1 - y0)
+            radius = 0.55 * size + 5 / self.scale
             p.drawEllipse(QPointF(*obj.pos), radius, radius)
         p.restore()
         p.fillPath(self.cutouts, QColor("#0e1a27"))

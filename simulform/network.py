@@ -96,7 +96,7 @@ def _electrodes(board, case, nets, materials):
     for ident, node in pads.items():
         p = board.by_id[ident]
         side = board.terminal_layer(p)
-        contacts[p.net, side].append((p.outer(), node, True))
+        contacts[p.net, side].append((p.outer(side), node, True))
     for obj in [*board.vias, *board.pads]:
         if obj.net not in nets or not obj.drill or not getattr(obj, "plated", True) or len(obj.layers) < 2:
             continue

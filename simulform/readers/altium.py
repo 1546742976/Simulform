@@ -2,6 +2,7 @@
 
 import re
 from collections import defaultdict
+from dataclasses import replace
 from math import atan2, hypot, isclose, isfinite, pi, radians
 
 from shapely import Polygon, box
@@ -195,6 +196,106 @@ def _bare_drill(d, width, height, drill, slot, kind):
     )
 
 
+def _land_style(shape, percent, width, height):
+    shape = shape.upper()
+    if shape == "ROUND":
+        return "oval", 0.0
+    if shape in ("OCTAGON", "OCTAGONAL"):
+        return "octagon", 0.0
+    if shape in ("RECTANGLE", "RECTANGULAR", "RECT"):
+        return "rect", 0.0
+    if shape == "ROUNDEDRECTANGLE":
+        if not 0 <= percent <= 100:
+            raise ValueError("圆角百分比无效")
+        return "rect", percent * 0.005 * min(width, height)
+    raise ValueError(f"未包含焊盘形状 {shape}")
+
+
+def _stack_land(d, mode, layer, index):
+    """Return one land in AD layer-number space, before stack reordering."""
+    bottom = layer == "BOTTOM"
+    suffix = "BOT" if bottom else "MID"
+    prefix = "BOTTOMLAYER" if bottom else "MIDLAYER" if index is None else f"MIDLAYER{index}"
+    shape = d.get(prefix + "SHAPE", d.get("SHAPE" + suffix, d["SHAPE"]))
+    pct = num(d, prefix + "CRPCT") if prefix + "CRPCT" in d else num(d, "TOPLAYERCRPCT")
+    if mode == "2" and not bottom and index is None:
+        raise ValueError("负片层的独立焊盘尺寸未知")
+    if mode == "2" and not bottom and index > 1 and "_INNER_SIZES" in d:
+        width, height = d["_INNER_SIZES"][index - 2]
+        shape = d["_INNER_SHAPES"][index - 2]
+    else:
+        pairs = []
+        if mode == "2" and not bottom:
+            pairs.extend(
+                [
+                    (prefix + "XSIZE", prefix + "YSIZE"),
+                    (f"XSIZEMID{index}", f"YSIZEMID{index}"),
+                    (f"XSIZE{index}", f"YSIZE{index}"),
+                ]
+            )
+        if bottom or mode == "1" or index == 1:
+            pairs.extend([("XSIZE" + suffix, "YSIZE" + suffix), (suffix + "W", suffix + "H")])
+        for x, y in pairs:
+            if x in d or y in d:
+                if not (x in d and y in d):
+                    raise ValueError(f"{layer} 焊盘尺寸不完整")
+                width, height = mm(d[x]), mm(d[y])
+                break
+        else:
+            raise ValueError(f"缺少 {layer} 焊盘尺寸")
+    if not (isfinite(width) and isfinite(height)) or min(width, height) <= 0:
+        if width == height == 0:
+            return None
+        raise ValueError(f"{layer} 焊盘尺寸无效")
+    if index is not None and "_ALT_SHAPES" in d and d["_ALT_SHAPES"][index] == 9:
+        shape = "ROUNDEDRECTANGLE"
+        pct = d["_CORNERS"][index]
+    return width, height, *_land_style(shape, pct, width, height)
+
+
+def _pad_stack(pad, d, layers):
+    """Keep the original through-hole span even when an inner land is removed."""
+    mode = d.get("PADMODE", "0")
+    if d.get("LAYER") == "BOTTOM" and mode in ("1", "2") and "XSIZEBOT" in d:
+        land = _stack_land(d, mode, "BOTTOM", 31)
+        if land is None:
+            raise ValueError("底面焊盘未提供铜面")
+        w, h, kind, radius = land
+        return replace(pad, width=w, height=h, kind=kind, rounding=radius)
+    if d.get("LAYER") != "MULTILAYER":
+        return pad
+    if mode not in ("0", "1", "2"):
+        raise ValueError(f"未知焊盘模式 {mode}")
+    removed = d.get("_REMOVED", b"")
+    if removed and (len(removed) != 32 or any(x > 1 for x in removed)):
+        raise ValueError("焊环移除标记不完整")
+    varies = any(re.fullmatch(r"PAD[XY]OFFSET[1-9]\d*", k) for k in d)
+    if mode == "0" and not removed and not varies:
+        return pad
+    default = pad.width, pad.height, pad.kind, pad.rounding
+    styles = [default] * len(pad.layers)
+    for layer, k in layers.items():
+        index = int(layer[3:]) if layer.startswith("MID") else {"TOP": 0, "BOTTOM": 31}.get(layer)
+        if removed and index is not None and removed[index]:
+            styles[k] = None
+            continue
+        if varies and index is not None:
+            for axis in ("X", "Y"):
+                key = f"PAD{axis}OFFSET"
+                if mm(d.get(key + str(index), 0)) != mm(d.get(key + "0", 0)):
+                    raise ValueError(f"{layer} 焊盘偏移量与顶层不同")
+        if mode != "0" and layer != "TOP":
+            styles[k] = _stack_land(d, mode, layer, index)
+    if all(style == default for style in styles):
+        return pad
+    shapes = {None: Polygon()}
+    for style in styles:
+        if style not in shapes:
+            w, h, kind, radius = style
+            shapes[style] = replace(pad, width=w, height=h, kind=kind, rounding=radius).outer()
+    return replace(pad, lands=tuple(shapes[style] for style in styles))
+
+
 def read_altium(data, title):
     binary = data.startswith(MAGIC)
     r = read_binary(data) if binary else ascii_records(data)
@@ -250,19 +351,11 @@ def read_altium(data, title):
             continue
         active = tuple(range(len(stack))) if side == "MULTILAYER" else (layers.get(side, -1),)
         angle = num(d, "ROTATION")
-        shape = d["SHAPE"].upper()
-        if shape not in (
-            "ROUND",
-            "RECTANGLE",
-            "ROUNDEDRECTANGLE",
-            "RECTANGULAR",
-            "OCTAGONAL",
-            "OCTAGON",
-            "RECT",
-        ):
-            b.warn(f"未包含焊盘形状 {shape}", net, ident)
-        kind = "oval" if shape == "ROUND" else "octagon" if shape.startswith("OCT") else "rect"
-        radius = num(d, "TOPLAYERCRPCT") * 0.005 * min(w, h) if shape == "ROUNDEDRECTANGLE" else 0.0
+        try:
+            kind, radius = _land_style(d["SHAPE"], num(d, "TOPLAYERCRPCT"), w, h)
+        except ValueError as exc:
+            b.warn(str(exc), net, ident)
+            kind, radius = "rect", 0.0
         hole_kind = (d.get("HOLETYPE") or "0") if drill > 0 else "0"
         slot = mm(d.get("HOLEWIDTH", 0)) if hole_kind == "2" else 0.0
         slot_angle = angle + num(d, "HOLEROTATION")
@@ -279,27 +372,30 @@ def read_altium(data, title):
             b.holes.append(capsule(xy, max(slot, drill), drill, slot_angle))
             continue
         padpos = spin(mm(d.get("PADXOFFSET0", 0)), mm(d.get("PADYOFFSET0", 0)), angle, xy)
-        b.pads.append(
-            Pad(
-                ident,
-                ref,
-                d.get("NAME", ""),
-                net,
-                padpos,
-                active,
-                w,
-                h,
-                angle,
-                kind,
-                radius,
-                drill,
-                slot,
-                slot_angle,
-                d.get("PLATED", "TRUE") == "TRUE",
-                None,
-                xy if drill else None,
-            )
+        pad = Pad(
+            ident,
+            ref,
+            d.get("NAME", ""),
+            net,
+            padpos,
+            active,
+            w,
+            h,
+            angle,
+            kind,
+            radius,
+            drill,
+            slot,
+            slot_angle,
+            d.get("PLATED", "TRUE") == "TRUE",
+            None,
+            xy if drill else None,
         )
+        try:
+            pad = _pad_stack(pad, d, layers)
+        except ValueError as exc:
+            b.warn(f"AD 逐层焊盘无法还原（{exc}），请核对各层焊环", net, ident, blocking=bool(net))
+        b.pads.append(pad)
     for n, d in enumerate(r["Via"]):
         ident = f"V{n}"
         a = layers.get(d.get("STARTLAYER"))

@@ -19,6 +19,7 @@ from .geometry import MIL
 
 UNIT = MIL / 10000
 MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+PAD_SHAPES = {1: "ROUND", 2: "RECTANGLE", 3: "OCTAGONAL", 9: "ROUNDEDRECTANGLE"}
 
 
 def properties(s):
@@ -85,6 +86,11 @@ def read_pad(p, extra):
         shp = p[51]
     d["ROTATION"] = unpack_from("<d", p, 52)[0]
     d["PLATED"] = "TRUE" if p[60] else "FALSE"
+    mode = p[62] if len(p) > 62 else 0
+    d["PADMODE"] = str(mode)
+    if mode in (1, 2):
+        d["SHAPEMID"] = PAD_SHAPES.get(p[50], f"SHAPE{p[50]}")
+        d["SHAPEBOT"] = PAD_SHAPES.get(p[51], f"SHAPE{p[51]}")
     # Pad subrecord 6 starts with the widths, heights and shape codes
     # for 29 inner layers, then one reserved byte. Byte 252 is a layer
     # shape, so interpreting it as the drill shape mislabels round holes.
@@ -94,18 +100,33 @@ def read_pad(p, extra):
         if extra[hole] == 2:
             width, rotation = unpack_from("<id", extra, hole + 1)
             d.update(HOLEWIDTH=width * UNIT, HOLEROTATION=rotation)
-    if extra and d["HOLESIZE"] > 0 and min(d["XSIZE"], d["YSIZE"]) == 0:
-        # A zero top land alone cannot establish that this is a pure cut.
-        if len(extra) < hole + 13:
-            raise DesignError("AD 无焊环孔的各层尺寸或孔型记录不完整")
+    bare = d["HOLESIZE"] > 0 and min(d["XSIZE"], d["YSIZE"]) == 0
+    # A zero top land alone cannot establish that this is a pure cut.
+    if extra and bare and len(extra) < hole + 13:
+        raise DesignError("AD 无焊环孔的各层尺寸或孔型记录不完整")
+    if (mode == 2 or bare) and len(extra) >= hole:
+        # Mid1 is the middle pair in the main record. Mid2 through Mid30
+        # use the 29 additional pairs, indexed by AD layer ID, not stack order.
         sizes = unpack_from("<58i", extra, 0)
         d["_INNER_SIZES"] = tuple((x * UNIT, y * UNIT) for x, y in zip(sizes[:29], sizes[29:], strict=True))
+        d["_INNER_SHAPES"] = tuple(PAD_SHAPES.get(v, f"SHAPE{v}") for v in extra[232:261])
     if len(extra) >= 596:
         idx = 31 if d["LAYER"] == "BOTTOM" else 0
         if extra[532 + idx] == 9:
             shp = 9
             d["TOPLAYERCRPCT"] = extra[564 + idx]
-    d["SHAPE"] = {1: "ROUND", 2: "RECTANGLE", 3: "OCTAGONAL", 9: "ROUNDEDRECTANGLE"}.get(shp, f"SHAPE{shp}")
+        if d["LAYER"] == "MULTILAYER":
+            if mode in (1, 2):
+                d["_ALT_SHAPES"] = extra[532:564]
+                d["_CORNERS"] = extra[564:596]
+            if any(extra[275:531]):
+                offsets = unpack_from("<64i", extra, 275)
+                for i, (x, y) in enumerate(zip(offsets[:32], offsets[32:], strict=True)):
+                    d[f"PADXOFFSET{i}"] = x * UNIT
+                    d[f"PADYOFFSET{i}"] = y * UNIT
+            if any(extra[596:628]):
+                d["_REMOVED"] = extra[596:628]
+    d["SHAPE"] = PAD_SHAPES.get(shp, f"SHAPE{shp}")
     return d
 
 

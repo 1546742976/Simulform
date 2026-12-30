@@ -20,7 +20,12 @@ def _features(board, wanted):
             yield r.net, r.layer, r.geometry
     for p in board.pads:
         layers = [k for k in p.layers if wanted(p.net, k)]
-        if layers:
+        if p.lands:
+            for k in layers:
+                shape = p.outer(k)
+                if not shape.is_empty:
+                    yield p.net, k, shape
+        elif layers:
             shape = p.outer()
             for k in layers:
                 yield p.net, k, shape
@@ -88,7 +93,9 @@ def check_terminals(board, case, planes):
         pad = board.by_id[ident]
         side = board.terminal_layer(pad)
         sheet = planes.get((pad.net, side))
-        if sheet is None or not _substantial(sh.intersection(sheet, pad.outer(), grid_size=GRID), GRID**2):
+        if sheet is None or not _substantial(
+            sh.intersection(sheet, pad.outer(side), grid_size=GRID), GRID**2
+        ):
             raise DesignError(
                 f"{pad.name} ({pad.net}) 在 L{side + 1} 没有可接触的铜面。"
                 "请核对钻孔、开槽、板框和焊盘，或改选有铜的端子。"

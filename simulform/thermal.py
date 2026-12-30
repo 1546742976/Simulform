@@ -120,7 +120,8 @@ class Sheet:
         power = np.zeros(self.count)
         for device in heat:
             c = next(q for q in self.board.components if q.ref == device.ref)
-            pads = [p.outer() for p in self.board.pads if p.ref == device.ref]
+            pads = [p.outer(self.board.terminal_layer(p)) for p in self.board.pads if p.ref == device.ref]
+            pads = [q for q in pads if not q.is_empty]
             site = sh.union_all(pads).envelope if pads else sh.Point(c.pos)
             mask = sh.intersects_xy(site, self.x, self.y) & self.mask
             if mask.any():

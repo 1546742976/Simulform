@@ -123,7 +123,7 @@ def exchange(board, case):
                 pad_type=("pth" if p.plated else "npth") if p.drill else "smd",
                 drill_mm=drill,
                 angle_deg=p.angle,
-                shapes={str(k): _polys(p.outer()) for k in p.layers},
+                shapes={str(k): _polys(p.outer(k)) for k in p.layers},
             )
         )
     tracks = [

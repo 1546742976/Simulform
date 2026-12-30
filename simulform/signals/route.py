@@ -32,6 +32,9 @@ class Segment:
 def connected_path(board, source, dest, materials):
     """Shortest routed centreline. A true overlap is required for every joint."""
     net = source.net
+    for pad in (source, dest):
+        if pad.lands and pad.shape(board.terminal_layer(pad)).is_empty:
+            raise DesignError(f"{pad.name} 安装面没有可接触的铜面")
     traces = [q for q in board.traces if q.net == net and len(q.points) > 1]
     if not traces:
         raise DesignError("该网络没有可跟踪的走线")
@@ -68,15 +71,15 @@ def connected_path(board, source, dest, materials):
     through = [p for p in board.pads if p.net == net and p.drill and p.plated]
     nodes = {}
     for item in [source, dest, *vias, *[p for p in through if p.ident not in (source.ident, dest.ident)]]:
-        shape = item.outer() if hasattr(item, "outer") else item.shape()
+        groups = item.land_groups() if hasattr(item, "land_groups") else [(item.layers, item.shape())]
         connector = not hasattr(item, "outer") or item.drill and item.plated
         zsorted = sorted(item.layers)
         ids = {k: nodes.setdefault((item.ident, k), next(counter)) for k in zsorted}
-        for i in tree.query(shape, predicate="intersects"):
-            k = traces[i].layer
-            if k not in ids:
-                continue
-            join(place(i, Point(item.pos)), ids[k])
+        for layers, shape in groups:
+            for i in tree.query(shape, predicate="intersects"):
+                k = traces[i].layer
+                if k in layers:
+                    join(place(i, Point(item.pos)), ids[k])
         if connector:
             if item.drill <= 0:
                 raise DesignError("过孔或通孔缺少孔径 " + item.ident)

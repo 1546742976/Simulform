@@ -122,14 +122,18 @@ def layout(board):
     traces = []
     vias = []
     for obj in board.pads:
-        if not obj.layers or not (obj.width > 0 and obj.height > 0):
-            continue
-        for poly in get_parts(obj.outer().simplify(0.005, preserve_topology=True)):
-            if poly.geom_type == "Polygon":
+        for layers, shape in obj.land_groups():
+            if not layers or shape.is_empty:
+                continue
+            if obj.drill > 0 and obj.lands:
+                shape = shape.difference(obj.hole())
+            for poly in get_parts(shape.simplify(0.005, preserve_topology=True)):
+                if poly.geom_type != "Polygon" or poly.is_empty:
+                    continue
                 rings = [path(poly.exterior.coords), *(path(q.coords) for q in poly.interiors)]
-                if obj.drill > 0:
+                if obj.drill > 0 and not obj.lands:
                     rings.append(path(obj.hole().simplify(0.005).exterior.coords))
-                pads.append(([k + 1 for k in obj.layers], rings))
+                pads.append(([k + 1 for k in layers], rings))
         if total > 90000:
             return None
     for t in board.traces:
