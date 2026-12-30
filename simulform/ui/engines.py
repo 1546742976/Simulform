@@ -21,6 +21,7 @@ class Task(QThread):
         self.archive = archive
         self.message = ""
         self.failed = False
+        self.cancelled = False
 
     def run(self):
         if self.archive:
@@ -31,15 +32,15 @@ class Task(QThread):
                 self.message = str(exc)
             return
         for key in self.keys:
-            if self.isInterruptionRequested():
+            if self.cancelled:
                 break
             self.update.emit(key, "busy", "计算中", "正在运行独立样例")
             try:
                 message = check(key, self.isInterruptionRequested)
-                self.update.emit(key, "ok", "通过", message)
+                if not self.cancelled:
+                    self.update.emit(key, "ok", "通过", message)
             except Exception as exc:  # noqa: BLE001 - show the solver diagnostic and continue
-                if self.isInterruptionRequested():
-                    self.update.emit(key, "", "已取消", "可重新自检")
+                if self.cancelled:
                     break
                 self.failed = True
                 self.update.emit(key, "error", "未通过", str(exc))
@@ -177,6 +178,8 @@ class EngineDialog(QDialog):
         self.show_message("查看便携目录下的 docs/firmware.md 和 docs/antenna.md 获取安装说明。")
 
     def set_result(self, key, style, title, message):
+        if self.worker and self.worker.cancelled:
+            return  # Ignore queued updates that arrive after the user pressed Stop.
         stamp = self.rows[key][0]
         stamp.setText(title)
         stamp.setToolTip(message or self.locations[key][1])
@@ -224,6 +227,11 @@ class EngineDialog(QDialog):
         if archive:
             self.log.setPlainText("正在校验并解包\n" + str(archive))
             self.show_message("安装期间请保持程序开启。")
+        else:
+            self.log.clear()
+            for key in keys:
+                self.set_result(key, "", "等待中", "")
+            self.show_message("正在准备自检…")
         self.worker.start()
 
     def busy(self, working):
@@ -240,7 +248,7 @@ class EngineDialog(QDialog):
         self.worker = None
         worker.deleteLater()
         self.busy(False)
-        ok = not worker.failed and not worker.isInterruptionRequested()
+        ok = not worker.failed and not worker.cancelled
         if worker.archive:
             if ok:
                 self.scan()
@@ -250,17 +258,19 @@ class EngineDialog(QDialog):
             )
         else:
             keys = worker.keys
-            if not worker.isInterruptionRequested():
-                self.log.setPlainText(
-                    "\n".join(
-                        f"{COMPONENTS[k].title}　·　{self.statuses[k][1]}　{self.statuses[k][2]}"
-                        for k in keys
-                    )
-                )
+            if worker.cancelled:
+                for key in keys:
+                    if self.statuses[key][0] in ("", "busy"):
+                        self.set_result(key, "", "已取消", "")
+                self.show_message("已取消自检。可重新运行。")
+            else:
                 count = sum(self.statuses[k][0] == "ok" for k in keys)
                 self.show_message(f"本次自检通过 {count} / {len(keys)} 项。点击「详情」可查看组件位置。")
-            else:
-                self.show_message("已取消自检。")
+            self.log.setPlainText(
+                "\n".join(
+                    f"{COMPONENTS[k].title}　·　{self.statuses[k][1]}　{self.statuses[k][2]}" for k in keys
+                )
+            )
         self.completed.emit(ok)
         if self.pending_close:
             super().reject()
@@ -268,6 +278,8 @@ class EngineDialog(QDialog):
     def reject(self):
         if self.worker:
             if not self.worker.archive:
+                # QThread clears the interruption flag before finished_task runs.
+                self.worker.cancelled = True
                 self.worker.requestInterruption()
                 self.exit.setEnabled(False)
                 self.show_message("正在停止自检…")
