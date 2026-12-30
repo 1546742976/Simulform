@@ -21,6 +21,15 @@ from .plant import RCNode
 CORES = {STM: Thumb, FE: Fe310, XT: Xtensa, C3: C3Core}
 
 
+def _sampling_limit_ns(tau_ns):
+    """Ten sync steps per RC time constant. Only snap round-off at an integer ns."""
+    limit = tau_ns / 10
+    nearest = round(limit)
+    # Unit conversion and R*C*1e9 can round an exact boundary down.
+    # Use the same limit for diagnostics, CSV and the actual comparison.
+    return nearest if abs(tau_ns - 10 * nearest) <= 4 * math.ulp(tau_ns) else limit
+
+
 def signals(log, end, step, tau, vdd, resistance, others=()):
     # Add exact sample and transition times and the left limit of digital jumps.
     n = max(1000, min(60000, math.ceil(end / min(tau / 40, step))))
@@ -68,6 +77,7 @@ def analyze(log, tau, end, step, pins, x, values, enabled):
         all(q is not None for q in (start, hit, seen, stop, ack)) and start < hit <= seen <= stop <= ack
     )
     closed = bool(enabled and ordered and not missed)
+    limit = _sampling_limit_ns(tau)
     mea = dict(
         first_out_s=diff(0, start),
         first_cross_s=diff(0, hit),
@@ -82,8 +92,9 @@ def analyze(log, tau, end, step, pins, x, values, enabled):
         tau_s=tau * 1e-9,
         end_s=end * 1e-9,
         step_s=step * 1e-9,
+        max_step_s=limit * 1e-9,
     )
-    checks = dict(started=start is not None, feedback=closed, sampling=not missed and step <= tau / 10)
+    checks = dict(started=start is not None, feedback=closed, sampling=not missed and step <= limit)
     out, sense, marker = pins
     events = []
     for t, c, val in log:
@@ -184,7 +195,9 @@ def run(v, project, cancel, *, target):
         "输入 → 响应标志": eng(m["response_s"], "s"),
         "首次输出脉宽": eng(m["pulse_s"], "s"),
         "响应次数 / 漏采区间": str(m["cycles"]) + " / " + str(m["missed"]),
-        "同步步长": eng(step * 1e-9, "s") + "   " + mark(checks["sampling"]),
+        "同步步长": (
+            f"{eng(m['step_s'], 's')} / 上限 {eng(m['max_step_s'], 's')}   {mark(checks['sampling'])}"
+        ),
         "启动输出": mark(checks["started"]),
         "OUT / IN / ACK": "  /  ".join(target.pins),
         "有效电阻 / 电容": eng(resistance, "Ω") + "  /  " + eng(capacitance, "F"),

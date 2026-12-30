@@ -175,6 +175,16 @@ def comparison_table(cases):
     return headers, rows
 
 
+def _measurement_columns(measurements, prefix="measure"):
+    """Preserve direction for nested measurements such as ab and ba."""
+    for key, value in measurements.items():
+        name = f"{prefix}.{key}"
+        if isinstance(value, dict):
+            yield from _measurement_columns(value, name)
+        elif isinstance(value, (int, float)) or value is None:
+            yield name, value
+
+
 def columns(cases):
     """Flatten numeric data without rounding. Units use the solver's SI conventions."""
     for case in cases:
@@ -183,9 +193,7 @@ def columns(cases):
             c = case.capture
             for k, v in c.info.get("checks", {}).items():
                 d["check." + k] = v
-            for k, v in c.info.get("measurements", {}).items():
-                if isinstance(v, (int, float)) or v is None:
-                    d["measure." + k] = v
+            d.update(_measurement_columns(c.info.get("measurements", {})))
             for label, stats in c.stats().items():
                 for k, v in stats.items():
                     unit = c.units[label]

@@ -58,7 +58,9 @@ def run(v, project, cancel):
         x, branch = signals(node.log, end, step, node.tau, v["vdd"], r, peer_log)
         out, _, ack = cpu.target.pins
         sense = peer.target.pins[1]
-        m, _, log = analyze(node.log, node.tau, end, step, (out, sense, ack), x, branch, node.connected)
+        m, branch_checks, log = analyze(
+            node.log, node.tau, end, step, (out, sense, ack), x, branch, node.connected
+        )
         for event in log:
             pin = event["pin"]
             if pin == "C":
@@ -83,7 +85,7 @@ def run(v, project, cancel):
         )
         label = a + " → " + b
         checks[link] = ok
-        checks["sampling_" + link] = step <= node.tau / 10 and not node.missed
+        checks["sampling_" + link] = branch_checks["sampling"]
         measures[link] = dict(
             sender=cpu.target.part,
             receiver=peer.target.part,
@@ -96,11 +98,17 @@ def run(v, project, cancel):
             sender_interrupts=cpu.interrupts,
             sender_pulse_s=m["pulse_s"],
             missed=node.missed,
+            step_s=m["step_s"],
+            max_step_s=m["max_step_s"],
             r_ohm=r,
             c_f=c,
         )
         desc = measures[link]
         readings[label + " · 接收响应"] = mark(ok) if node.connected else "已断开"
+        readings[label + " · 同步采样"] = (
+            f"{mark(checks['sampling_' + link])}    步长 {eng(desc['step_s'], 's')} "
+            f"/ 上限 {eng(desc['max_step_s'], 's')}    漏采 {node.missed} 次"
+        )
         readings[label + " · 引脚"] = f"{a}.{out}   →   {b}.{sense}"
         readings[label + " · 充至高门限"] = eng(m["charge_s"], "s")
         readings[b + " · 输入到响应"] = eng(desc["response_s"], "s")
