@@ -248,11 +248,28 @@ class Run:
             self._trees = {}
         if layer not in self._trees:
             indices = np.flatnonzero(f["layers"] == layer)
-            self._trees[layer] = (indices, cKDTree(f["xy"][indices].mean(axis=1)) if len(indices) else None)
-        indices, tree = self._trees[layer]
-        if tree is None:
+            triangles = f["xy"][indices]
+            centers = triangles.mean(axis=1)
+            # A long triangle can contain the probe while many smaller
+            # triangles have closer centroids. Bound each by its furthest
+            # vertex, then use the exact barycentric test below.
+            radii = np.zeros(len(indices))
+            for vertex in range(3):
+                delta = triangles[:, vertex] - centers
+                np.maximum(radii, np.hypot(delta[:, 0], delta[:, 1]), out=radii)
+            radii = np.nextafter(radii, np.inf)
+            self._trees[layer] = (indices, cKDTree(centers), radii, radii.max(initial=0.0))
+        indices, tree, radii, limit = self._trees[layer]
+        nearby = tree.query_ball_point((x, y), r=limit)
+        if not nearby:
             return None
-        for idx in np.atleast_1d(tree.query((x, y), k=min(32, len(indices)))[1]):
+        candidates = np.asarray(nearby)
+        delta = tree.data[candidates] - (x, y)
+        distances = np.hypot(delta[:, 0], delta[:, 1])
+        keep = distances <= radii[candidates]
+        candidates = candidates[keep]
+        # Distance, then triangle order, resolves a point on a shared edge.
+        for idx in candidates[np.lexsort((candidates, distances[keep]))]:
             i = indices[idx]
             weights = voltage_at(f["xy"][i], x, y)
             if weights is None or min(weights) < -1.0e-7:

@@ -46,6 +46,35 @@ def coupon(side=0):
     return result, Run.from_result(p, 0, result)
 
 
+def test_probe_in_long_triangle_next_to_dense_mesh():
+    # The triangle containing the point has 48 other centroids closer to it.
+    # These small, disconnected triangles on the other side of y=0 stay empty.
+    triangles = [[[0, 0], [6, 0], [0, 1]]]
+    for i in range(48):
+        x = 0.01 * i
+        triangles.append([[x, -0.05], [x + 0.005, -0.05], [x, -0.01]])
+    n = len(triangles)
+    run = Run(
+        dict(nets=["VCC", "GND"]),
+        dict(
+            xy=np.array(triangles, dtype=float),
+            layers=np.zeros(n, dtype=int),
+            net=np.array([0] + [1] * (n - 1)),
+            volts=np.tile([5.0, 4.4, 4.0], (n, 1)),
+            drop=np.tile([0, 600, 1000], (n, 1)),
+            density=np.zeros(n),
+            loss=np.zeros(n),
+        ),
+    )
+    hit = run.probe(0.06, 0.01, 0)
+    assert hit and hit["net"] == "VCC"
+    assert hit["volts"] == pytest.approx(4.984)
+    assert hit["drop_mv"] == pytest.approx(16)
+    assert run.probe(0.06, -0.005, 0) is None
+    assert run.probe(0.06, 0.01, 1) is None
+    assert run.probe(6, 0, 0)["volts"] == pytest.approx(4.4)
+
+
 def test_display_name_and_internal_id_refer_to_one_physical_pin(tmp_path):
     _, run = coupon()
     pins = run.meta["probes"]
