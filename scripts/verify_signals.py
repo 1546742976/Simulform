@@ -167,6 +167,14 @@ def verify(app, dest):
         if key in LABS:
             assert meta["info"]["engine"] == "ngspice-47", key
             assert (labs / key / "solver.cir").is_file()
+    report["checks"] = {name: meta["info"].get("checks", {}) for name, meta in lab.items()}
+    report["motor"] = {
+        key: {
+            name: lab[key]["info"]["measurements"][name]
+            for name in ("peak_bus_a", "ripple_a", "coil_rms_a", "coil_loss_w")
+        }
+        for key in ("pwm", "threephase")
+    }
     assert abs(lab["divider"]["metrics"]["V(OUT)"]["value"] - 2.5) < 1e-6
     assert abs(lab["lowpass"]["metrics"]["V(OUT)"]["minus_3db_hz"] - 159.155) < 0.05
     assert lab["i2c"]["info"]["checks"]["data"] and not lab["i2c"]["info"]["checks"]["electrical"]
