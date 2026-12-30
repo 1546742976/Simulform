@@ -607,7 +607,10 @@ class Window(QMainWindow):
         detail.setPlainText("\n".join(lines))
         l.addWidget(detail)
         row(l, None, btn("关闭", fn=d.accept, style="primary"))
-        d.exec()
+        try:
+            d.exec()
+        finally:
+            d.deleteLater()
 
     def components(self):
         from .engines import EngineDialog
@@ -653,7 +656,11 @@ class Window(QMainWindow):
         if not valid:
             self.message("请先运行要对照的工况")
             return
-        Measurements(self, valid).exec()
+        dialog = Measurements(self, valid)
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
 
     def export(self):
         p = self.project

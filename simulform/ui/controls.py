@@ -162,10 +162,13 @@ class Editor(QFrame):
         obj = self.target(mode)
         name = ("电源" if mode == "source" else "负载") + ("正端" if side == "positive" else "回流")
         dialog = Pins(self, self.project.board, getattr(obj, side), name)
-        if dialog.exec() == QDialog.Accepted:
-            setattr(obj, side, tuple(sorted(dialog.selected)))
-            self.update_pins()
-            self.changed.emit()
+        try:
+            if dialog.exec() == QDialog.Accepted:
+                setattr(obj, side, tuple(sorted(dialog.selected)))
+                self.update_pins()
+                self.changed.emit()
+        finally:
+            dialog.deleteLater()
 
     def cancel_pick(self):
         self.picking = None
@@ -329,6 +332,9 @@ class Editor(QFrame):
 
     def options(self):
         d = Options(self, self.project.board, self.project.case)
-        if d.exec() == QDialog.Accepted:
-            self.project.cases[self.project.index] = d.case
-            self.changed.emit()
+        try:
+            if d.exec() == QDialog.Accepted:
+                self.project.cases[self.project.index] = d.case
+                self.changed.emit()
+        finally:
+            d.deleteLater()

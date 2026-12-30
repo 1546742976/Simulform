@@ -224,7 +224,10 @@ class SignalLab(QDialog):
         msg.setWindowTitle("分析记录")
         msg.setTextFormat(Qt.PlainText)
         msg.setText(self.hint.toolTip()[:3000])
-        msg.exec()
+        try:
+            msg.exec()
+        finally:
+            msg.deleteLater()
 
     def populate(self):
         for title, keys in CIRCUITS.items():
