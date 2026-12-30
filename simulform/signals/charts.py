@@ -25,6 +25,19 @@ GRID = "#31485b"
 STRONG = "#5e8195"
 GOLD = "#ffbd5c"
 BG = "#101e2c"
+TICK_SIZE = 11
+
+
+def _tick_width(text):
+    # SVG reports can be generated without a GUI and viewed in a different
+    # system font. Budget two thirds of an em per numeric or SI-label glyph.
+    return math.ceil(len(text) * TICK_SIZE * 2 / 3)
+
+
+def _vertical_axis(values, unit, digits):
+    ticks = [(v, eng(v, unit, digits)) for v in values]
+    # Leave space for the full signed label, the grid gap and an outer inset.
+    return max(68, 17 + max(_tick_width(label) for _, label in ticks)), ticks
 
 
 def modes(c):
@@ -311,7 +324,7 @@ class Chart:
         return max(points, key=lambda p: math.hypot(p[0] - self.cx, p[1] - self.cy))
 
     def render(self, width=890, height=440, marker=False):
-        w, h = max(260 if self.mode == "eye" else 270, int(width)), max(145, int(height))
+        w, h = max(260, int(width)), max(145, int(height))
         canvas = Canvas(w, h)
         self.point_sets = []
         if self.mode == "eye":
@@ -331,9 +344,11 @@ class Chart:
 
     def _eye(self, canvas, w, h):
         eye = self.eye
-        x0, x1 = 70, w - 19
         y0, y1 = 36, h - 36
         lo, hi = self.bounds
+        n = max(2, min(8, ((y1 - y0) // 70) * 2))
+        x0, ticks = _vertical_axis(np.linspace(lo, hi, n + 1), "V", 3)
+        x1 = w - 19
 
         def sx(ui):
             return x0 + (x1 - x0) * ui / 2
@@ -347,10 +362,9 @@ class Chart:
             canvas.line(sx(at), y0, sx(at), y1, STRONG if i % 4 == 0 else GRID, 0.7, True)
             if w >= 560 or i % 2 == 0:
                 canvas.text(sx(at), y1 + 22, f"{at:g}", MUTED, "middle")
-        n = max(2, min(8, ((y1 - y0) // 70) * 2))
-        for v in np.linspace(lo, hi, n + 1):
+        for v, label in ticks:
             canvas.line(x0, sy(v), x1, sy(v), GRID, 0.7, True)
-            canvas.text(x0 - 9, sy(v) + 4, eng(v, "V", 3), MUTED, "end", 11)
+            canvas.text(x0 - 9, sy(v) + 4, label, MUTED, "end", TICK_SIZE)
         canvas.text(12, 21, eye["channel"], PALETTE[0])
         canvas.text(12, y1 + 22, "UI", MUTED)
         note = "1 UI = " + eng(eye["ui_s"], "s", 5 if w >= 420 else 3)
@@ -384,29 +398,40 @@ class Chart:
         self.point_sets = [(sx(self.axis), np.full(len(self.axis), thresh))]
 
     def _response(self, canvas, w, h):
-        x0, x1 = 68, w - 38
         y0, y1 = 38, h - 36
         hz = self.axis
         a, b = float(hz[0]), float(hz[-1])
+        traces = {k: db(v) for k, v in self.response.items()}
+        lo, hi = limits(list(traces.values()))
+        lo = max(lo, -120.0) if hi > -85 else lo
+        levels = np.linspace(lo, hi, max(3, min(9, (y1 - y0) // 46 + 1)))
+        x0, levels = _vertical_axis(levels, "dB", 4)
+        x1 = w - max(38, 8 + _tick_width(eng(b, "Hz", 4)) // 2)
         # Preserve DC and use a linear frequency axis for this inset.
-        ticks = np.linspace(a, b, max(2, min(10, (x1 - x0) // 86 + 1))) if b > a else [a]
+        count = max(2, min(10, (x1 - x0) // 86 + 1)) if b > a else 1
+        while True:
+            ticks = [(t, eng(t, "Hz", 4)) for t in np.linspace(a, b, count)]
+            spacing = max(_tick_width(label) for _, label in ticks) + 8
+            if count <= 2 or spacing * (count - 1) <= x1 - x0:
+                break
+            count -= 1
 
         def sx(t):
             return x0 + (x1 - x0) * ((t - a) / (b - a) if b > a else 0.5 + np.zeros_like(t))
 
-        traces = {k: db(v) for k, v in self.response.items()}
-        lo, hi = limits(list(traces.values()))
-        lo = max(lo, -120.0) if hi > -85 else lo
-
         def sy(v):
             return y1 - (np.maximum(lo, v) - lo) / (hi - lo) * (y1 - y0)
 
-        for t in ticks:
-            canvas.line(sx(t), y0, sx(t), y1)
-            canvas.text(sx(t), y1 + 23, eng(t, "Hz", 4), MUTED, "middle", 11)
-        for v in np.linspace(lo, hi, max(3, min(9, (y1 - y0) // 46 + 1))):
+        for t, label in ticks:
+            x = sx(t)
+            canvas.line(x, y0, x, y1)
+            # On the narrowest plot let the first label use the left margin.
+            if count == 2 and t == a:
+                x = min(x, x1 - spacing)
+            canvas.text(x, y1 + 23, label, MUTED, "middle", TICK_SIZE)
+        for v, label in levels:
             canvas.line(x0, sy(v), x1, sy(v))
-            canvas.text(x0 - 8, sy(v) + 4, eng(v, "dB", 4), MUTED, "end", 11)
+            canvas.text(x0 - 8, sy(v) + 4, label, MUTED, "end", TICK_SIZE)
         if lo < -10 < hi:
             canvas.line(x0, sy(-10), x1, sy(-10), STRONG, 1, True)
         for j, (key, mag) in enumerate(traces.items()):
