@@ -1,0 +1,107 @@
+[
+  {
+    "name": "USB1 → LDO1 · 0 A",
+    "source": {
+      "volts": 5,
+      "positive": [
+        "USB1.2",
+        "USB1.11"
+      ],
+      "negative": [
+        "USB1.1",
+        "USB1.12"
+      ]
+    },
+    "loads": [
+      {
+        "name": "LDO1",
+        "positive": [
+          "LDO1.1"
+        ],
+        "negative": [
+          "LDO1.2"
+        ],
+        "amps": 0,
+        "distribution": "equal"
+      }
+    ],
+    "settings": {
+      "precise": true,
+      "temperature_c": 20,
+      "thermal": false,
+      "mesh_mm": 0.1,
+      "plating_um": 20,
+      "rho20": 1.724e-8
+    }
+  },
+  {
+    "name": "USB1 → LDO1 · 0.05 A",
+    "source": {
+      "volts": 5,
+      "positive": [
+        "USB1.2",
+        "USB1.11"
+      ],
+      "negative": [
+        "USB1.1",
+        "USB1.12"
+      ]
+    },
+    "loads": [
+      {
+        "name": "LDO1",
+        "positive": [
+          "LDO1.1"
+        ],
+        "negative": [
+          "LDO1.2"
+        ],
+        "amps": 0.05,
+        "distribution": "equal"
+      }
+    ],
+    "settings": {
+      "precise": true,
+      "temperature_c": 20,
+      "thermal": false,
+      "mesh_mm": 0.1,
+      "plating_um": 20,
+      "rho20": 1.724e-8
+    }
+  },
+  {
+    "name": "USB1 → LDO1 · 0.1 A",
+    "source": {
+      "volts": 5,
+      "positive": [
+        "USB1.2",
+        "USB1.11"
+      ],
+      "negative": [
+        "USB1.1",
+        "USB1.12"
+      ]
+    },
+    "loads": [
+      {
+        "name": "LDO1",
+        "positive": [
+          "LDO1.1"
+        ],
+        "negative": [
+          "LDO1.2"
+        ],
+        "amps": 0.1,
+        "distribution": "equal"
+      }
+    ],
+    "settings": {
+      "precise": true,
+      "temperature_c": 20,
+      "thermal": false,
+      "mesh_mm": 0.1,
+      "plating_um": 20,
+      "rho20": 1.724e-8
+    }
+  }
+]

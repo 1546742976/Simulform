@@ -1,0 +1,170 @@
+[
+  {
+    "name": "USB-C → U2 · 0 A",
+    "source": {
+      "positive": [
+        "J1.A4B9",
+        "J1.B4A9"
+      ],
+      "negative": [
+        "J1.A1B12",
+        "J1.B1A12"
+      ],
+      "volts": 5.0
+    },
+    "loads": [
+      {
+        "name": "U2",
+        "positive": [
+          "U2.4"
+        ],
+        "negative": [
+          "U2.3",
+          "U2.9"
+        ],
+        "amps": 0,
+        "distribution": "equal"
+      }
+    ],
+    "links": [],
+    "settings": {
+      "precise": false,
+      "mesh_mm": 0.5,
+      "temperature_c": 20.0,
+      "copper_um": [
+        35.0,
+        35.0,
+        35.0,
+        35.0
+      ],
+      "gaps_mm": [],
+      "board_mm": 1.0,
+      "plating_um": 20.0,
+      "rho20": 1.724e-08,
+      "tcr": null,
+      "thermal": false,
+      "thermal_mm": 1.0,
+      "h_top": null,
+      "h_bottom": null,
+      "k_board": null,
+      "k_copper": null,
+      "airflow": "自然对流",
+      "max_iterations": 20,
+      "tolerance_c": 0.02
+    },
+    "heat": [],
+    "probes": []
+  },
+  {
+    "name": "USB-C → U2 · 0.5 A",
+    "source": {
+      "positive": [
+        "J1.A4B9",
+        "J1.B4A9"
+      ],
+      "negative": [
+        "J1.A1B12",
+        "J1.B1A12"
+      ],
+      "volts": 5.0
+    },
+    "loads": [
+      {
+        "name": "U2",
+        "positive": [
+          "U2.4"
+        ],
+        "negative": [
+          "U2.3",
+          "U2.9"
+        ],
+        "amps": 0.5,
+        "distribution": "equal"
+      }
+    ],
+    "links": [],
+    "settings": {
+      "precise": false,
+      "mesh_mm": 0.5,
+      "temperature_c": 20.0,
+      "copper_um": [
+        35.0,
+        35.0,
+        35.0,
+        35.0
+      ],
+      "gaps_mm": [],
+      "board_mm": 1.0,
+      "plating_um": 20.0,
+      "rho20": 1.724e-08,
+      "tcr": null,
+      "thermal": false,
+      "thermal_mm": 1.0,
+      "h_top": null,
+      "h_bottom": null,
+      "k_board": null,
+      "k_copper": null,
+      "airflow": "自然对流",
+      "max_iterations": 20,
+      "tolerance_c": 0.02
+    },
+    "heat": [],
+    "probes": []
+  },
+  {
+    "name": "USB-C → U2 · 1 A",
+    "source": {
+      "positive": [
+        "J1.A4B9",
+        "J1.B4A9"
+      ],
+      "negative": [
+        "J1.A1B12",
+        "J1.B1A12"
+      ],
+      "volts": 5.0
+    },
+    "loads": [
+      {
+        "name": "U2",
+        "positive": [
+          "U2.4"
+        ],
+        "negative": [
+          "U2.3",
+          "U2.9"
+        ],
+        "amps": 1.0,
+        "distribution": "equal"
+      }
+    ],
+    "links": [],
+    "settings": {
+      "precise": false,
+      "mesh_mm": 0.5,
+      "temperature_c": 20.0,
+      "copper_um": [
+        35.0,
+        35.0,
+        35.0,
+        35.0
+      ],
+      "gaps_mm": [],
+      "board_mm": 1.0,
+      "plating_um": 20.0,
+      "rho20": 1.724e-08,
+      "tcr": null,
+      "thermal": false,
+      "thermal_mm": 1.0,
+      "h_top": null,
+      "h_bottom": null,
+      "k_board": null,
+      "k_copper": null,
+      "airflow": "自然对流",
+      "max_iterations": 20,
+      "tolerance_c": 0.02
+    },
+    "heat": [],
+    "probes": []
+  }
+]

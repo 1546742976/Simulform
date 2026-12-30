@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>{{TITLE}} · Simulform 板级供电报告</title>
+<style>
+:root{--paper:#f3f6f9;--ink:#102744;--muted:#526783;--line:#dbe4ec;--accent:#007b6e;--pale:#def5f0;--deep:#0f1e2e}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit;accent-color:var(--accent)}button,select,a,input{cursor:pointer;touch-action:manipulation}
+a{color:#006a5d;text-decoration:none}a:hover{text-decoration:underline}
+:focus-visible{outline:3px solid #23bbaa;outline-offset:2px}
+header{background:white;border-bottom:1px solid var(--line)}
+header>div,main{margin:auto;max-width:1250px;padding:0 28px}
+header>div,.line,nav,#legend,.selector{display:flex;align-items:center;gap:14px}
+header>div{height:63px}header svg{height:31px;width:31px;margin-right:-6px}
+header strong{font-size:21px;letter-spacing:-.5px}
+header span{padding-left:14px;border-left:1px solid var(--line);color:var(--muted)}
+nav{margin-left:auto;gap:20px}main{padding-top:24px;padding-bottom:50px}
+h1,h2,p{margin:0}h1{font-size:25px;letter-spacing:-.4px;line-height:1.35;overflow-wrap:anywhere}h2{font-size:18px}
+.sub,small,p{color:var(--muted)}p{margin:.65em 0;overflow-wrap:anywhere}small{font-size:12px;overflow-wrap:anywhere}
+#summary{display:grid;grid-template-columns:repeat(4,1fr);margin:17px 0;background:white;border:1px solid var(--line);padding:15px 0;border-radius:11px}
+.metric{padding:0 22px;border-right:1px solid var(--line);color:var(--muted);min-width:0}
+.metric:last-child{border:0}.metric b{color:var(--ink);display:block;font-size:25px;letter-spacing:-.5px;line-height:1.4;overflow-wrap:anywhere}
+.metric b span{font-size:14px;letter-spacing:0;color:var(--muted);font-weight:500}
+.wrap{min-width:0;flex:1}.line{justify-content:space-between}.line label{color:var(--muted)}
+select,.pick{background:white;padding:6px 12px;border:1px solid #bccedc;border-radius:6px;max-width:255px}
+#mode{display:inline-flex;gap:3px;background:#edf2f6;border-radius:7px;padding:3px;flex-wrap:wrap}
+#mode button{background:transparent;border:1px solid transparent;border-radius:5px;padding:5px 13px;white-space:nowrap}
+#mode button:disabled,select:disabled{opacity:.5;cursor:default}
+#mode button[aria-pressed=true]{background:white;border-color:#d1e1e6;color:#006e61;font-weight:650}
+#mode button:enabled:hover,.pick:hover{background:#e1f6ef;color:#005d52}
+#map{background:white;border:1px solid var(--line);border-radius:11px;overflow:hidden}
+#bar{padding:10px 16px;gap:8px;flex-wrap:wrap}#bar .selector{gap:12px;flex-wrap:wrap}
+#bar label{white-space:nowrap}#bar input{vertical-align:middle}
+#screen{position:relative;overflow:hidden;background-color:var(--deep);background-image:radial-gradient(#29445b 1px,transparent 1px);background-size:22px 22px}
+#screen canvas{display:block;width:100%;height:clamp(290px,46vh,520px);cursor:crosshair}
+#screen canvas:focus-visible{outline-offset:-3px}#screen canvas.enlarged{touch-action:none}
+#ruler{display:flex;align-items:center;gap:2px;border:1px solid #cad8e3;padding:2px;border-radius:7px}
+#ruler button{font-size:18px;line-height:31px;min-width:34px;border:none;background:white;border-radius:4px;color:#25435c}
+#ruler button:disabled{opacity:.42;cursor:default}#ruler button:enabled:hover{background:#e2f5f0;color:#006a5d}
+#ruler #fit{font-size:13px;min-width:58px}#cross{position:absolute;width:17px;height:17px;border:1px solid #132436;box-shadow:0 0 0 2px white;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+#cross:after{content:"";display:block;width:3px;height:3px;margin:6px;background:#fff;box-shadow:0 0 0 1px #132436;border-radius:50%}
+#notice{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:white;text-align:center;white-space:pre-line}
+#legend{min-height:44px;padding:8px 18px;gap:10px;background:var(--deep);color:#d8e8f4;font-size:13px;flex-wrap:wrap}
+#scale{width:clamp(72px,14vw,194px);height:9px;background:linear-gradient(90deg,#225bce,#168ad6,#0fc5af,#88d77f,#f2d65f,#ff9139,#ec3d4a);border-radius:2px}
+#point{flex:1;text-align:right;color:#d6f9f2;min-width:210px}
+#foot{padding:11px 17px;gap:4px 16px;flex-wrap:wrap;color:var(--muted);font-size:13px}
+#warning{border-left:3px solid #d4862a;background:#fff6e5;color:#77430d;padding:9px 14px;margin:14px 0;border-radius:0 5px 5px 0;overflow-wrap:anywhere}
+#details{margin-top:28px}section{background:#fff;border:1px solid var(--line);border-radius:10px;margin-top:19px;padding:19px 21px;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;border-spacing:0;background:#fff}td,th{border-bottom:1px solid var(--line);padding:9px 14px;text-align:right;white-space:nowrap}
+td:first-child,th:first-child{text-align:left}th{font-size:13px;color:var(--muted);background:#edf3f7}
+tr[data-scene].selected td{background:var(--pale)}.pick{color:#00665d;overflow:hidden;text-overflow:ellipsis;text-align:left;vertical-align:middle;padding:4px 11px}
+.selected .pick{font-weight:bold;background:#00786a;border-color:#00786a;color:#fff}
+.scroller{overflow:auto;border:1px solid var(--line);border-radius:7px;margin:12px 0}td:last-child{font-weight:600}
+section p:last-child{margin-bottom:0}noscript{color:#8a4c06}
+@media(max-width:760px){header>div,main{padding-left:14px;padding-right:14px}header span{display:none}header>div{gap:11px}nav{gap:11px;font-size:13px}h1{font-size:20px}
+#top{align-items:flex-start;flex-direction:column;gap:10px}#case{flex:1;max-width:calc(100vw - 101px)}#top .selector{width:100%}
+#summary{grid-template-columns:1fr 1fr;row-gap:10px;padding:12px 0}.metric{padding:0 14px}.metric b{font-size:20px}.metric:nth-child(2){border:0}
+#bar{padding:8px}#mode{display:flex;gap:0;width:100%}#mode button{flex:1;padding:6px 5px;font-size:13px}
+#bar select{max-width:48vw}#legend{padding:10px;gap:6px}#point{flex-basis:100%;text-align:left}
+#foot{display:block}section{padding:14px}td,th{padding:7px 10px}#screen canvas{height:clamp(230px,75vw,352px)}}
+@media print{body{background:white}header nav,#point,#cross,#ruler{display:none}#summary,#map,section{break-inside:avoid}#screen,#legend{print-color-adjust:exact}#screen canvas{height:285px}.scroller{overflow:visible}td,th{white-space:normal;padding:4px}main{padding:0}}
+</style>
+</head>
+<body>
+<header><div><svg viewBox="0 0 32 32" aria-hidden="true"><rect rx="8" width="32" height="32" fill="#008375"/><path d="M23 8H12L7 13L12 17H20L25 21L21 25H9" fill="none" stroke="white" stroke-width="3"/><g fill="white"><circle cx="23" cy="8" r="2.5"/><circle cx="9" cy="25" r="2.5"/></g></svg><strong>Simulform</strong><span>板级供电报告</span>
+<nav><a href="#details">工况对比</a><a href="comparison.csv" download>下载 CSV</a></nav></div></header>
+<main>
+<div id="top" class="line">
+<div class="wrap"><h1>{{TITLE}}</h1><div class="sub" id="meta">直流有限元分析</div></div>
+<div class="selector"><label for="case">查看工况</label><select id="case"></select></div>
+</div>
+<div id="summary" aria-live="polite"></div>
+<div id="map">
+<div class="line" id="bar"><div id="mode" role="group" aria-label="分布图">
+<button data-m="drop">压降</button><button data-m="density">电流密度</button><button data-m="loss">损耗</button><button data-m="temp">温度</button><button data-m="rise">温升</button>
+</div><div id="ruler" role="group" aria-label="缩放板图"><button id="minus" type="button" aria-label="缩小">−</button><button id="fit" type="button" title="显示整板 (F)" aria-label="显示整板">100%</button><button id="plus" type="button" aria-label="放大">+</button></div>
+<div class="selector"><label><input type="checkbox" id="markers" checked> 测点</label><label for="layer">铜层</label><select id="layer"></select></div></div>
+<div id="screen"><canvas tabindex="0" aria-describedby="point" aria-label="计算区域。方向键查看读数，加减键缩放，放大后拖动平移，F 显示全板"></canvas><i id="cross" hidden></i><div id="notice" role="status">正在准备分布图，数值对比见下方表格</div></div>
+<div id="legend"><span id="unit"></span><span id="min"></span><i id="scale"></i><span id="max"></span><span id="point"></span></div>
+<div id="foot" class="line"><span id="help">各工况使用同一色标。</span><a id="jump" href="#details">查看工况数据 ↓</a></div>
+</div><div id="warning" hidden></div>
+<noscript>分布图需要启用 JavaScript。下方保留可独立阅读的对比数据。</noscript>
+<!--DETAILS-->
+</main>
+<script type="application/json" id="model"><!--DATA--></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), chart=document.querySelector("canvas"), ctx=chart.getContext("2d");
+const dataset=JSON.parse($("model").textContent), cases=dataset.scenes;
+const controls=Array.from(document.querySelectorAll("[data-m]"));
+const units={drop:"mV", density:"A/mm²", loss:"mW/mm²", temp:"°C", rise:"°C"};
+const titles={drop:"压降",density:"电流密度",loss:"损耗密度",temp:"板温",rise:"温升"};
+const stops=[[34,91,206],[22,138,214],[15,197,175],[136,215,127],[242,214,95],[255,145,57],[236,61,74]];
+const colors=Array.from({length:256},(_,i)=>{const u=6*i/255,k=Math.min(5,Math.floor(u));return stops[k].map((v,j)=>Math.round(v+(u-k)*(stops[k+1][j]-v)))});
+let index=0, mode="drop", revision=0, view=null, pointer=null;
+let zoom=1,center=[.5,.5],drag=null;
+function option(value,text){let result=document.createElement("option");result.value=value;result.textContent=text;return result}
+function text(id,value){$(id).textContent=value}
+function showNote(message=""){text("notice",message);$("notice").hidden=!message}
+function fmt(value,sig=5){if(!Number.isFinite(value))return "—";return String(Number(value.toPrecision(sig)))}
+function safeMetric(title,value,suffix){
+ const item=document.createElement("div");item.className="metric";item.textContent=title;
+ let n=document.createElement("b"),u=document.createElement("span");
+ n.textContent=value===null?"—":fmt(value,6);u.textContent=value===null?"":" "+suffix;
+ n.append(u);item.append(n);$("summary").append(item)
+}
+function thermal(){return mode==="temp"||mode==="rise"}
+function limits(){
+ const all=cases.map(s=>s.limits[mode]).filter(Boolean);
+ return [Math.min(...all.map(a=>a[0])),Math.max(...all.map(a=>a[1])),Math.max(...all.map(a=>a[2]))]
+}
+function selectCase(n){
+ const old=$("layer").value,s=cases[n],r=s.row;index=n;
+ $("case").value=n;$("summary").replaceChildren();$("layer").replaceChildren();
+ for(const layer of s.layers)$("layer").append(option(layer.number,"L"+layer.number+" · "+layer.title));
+ if(s.layers.some(k=>String(k.number)===old))$("layer").value=old;
+ document.querySelector("h1").textContent=s.board;
+ text("meta",s.mode+"　·　"+fmt(s.mesh)+" mm 网格　·　"+fmt(s.bounds[2]-s.bounds[0])+" × "+fmt(s.bounds[3]-s.bounds[1])+" mm　·　最低电压在 "+r.worst_load);
+ safeMetric("电源电流",r.amps,"A");safeMetric("最低电压",r.min_v,"V");safeMetric("回路压降",r.drop_mv,"mV");safeMetric("最高板温",r.peak_c,"°C");
+ const warnings=s.warnings.slice(0,2);
+ if(s.warnings.length>2)warnings.push("其余 "+(s.warnings.length-2)+" 条见工况数据");
+ if(s.assumptions.length)warnings.push(s.assumptions.length+" 项参数采用估算值，详见下方说明");
+ text("warning",warnings.join("　·　"));$("warning").hidden=!warnings.length;
+ $("jump").href="#case-"+String(n+1).padStart(2,"0");
+ for(const row of document.querySelectorAll("tr[data-scene]"))row.classList.toggle("selected",Number(row.dataset.scene)===n);
+ if(thermal()&&!s.heat)mode="drop";render()
+}
+const cache=new Map();
+async function decode(id){
+ if(id===null)throw Error("分布数据较大，请在桌面端打开原工程查看。");
+ if(cache.has(id))return cache.get(id);
+ if(!window.DecompressionStream)throw Error("本机浏览器不支持离线解压，请用新版浏览器或下方数值报告。");
+ const b=atob(dataset.blocks[id]), buf=new Uint8Array(b.length);
+ for(let i=0;i<b.length;i++)buf[i]=b.charCodeAt(i);
+ const result=new Float32Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+ if(cache.size>=4)cache.delete(cache.keys().next().value);
+ cache.set(id,result);return result
+}
+function shade(img,pos,val,v){
+ const t=v.high>v.low?(val-v.low)/(v.high-v.low):0,c=colors[Math.round(255*Math.max(0,Math.min(t,1)))];
+ const k=4*pos;img[k]=c[0];img[k+1]=c[1];img[k+2]=c[2];img[k+3]=255;
+ v.read[pos]=val
+}
+function copper(v,mesh,data,pixels){
+ const {rw:w,rh:h,sx,sy,left:x0}=v,base=v.top+v.height;
+ for(let i=0,off=0;i<mesh.length;i+=7,off+=5){
+  const ax=x0+mesh[i]*sx, ay=base-mesh[i+1]*sy, bx=x0+mesh[i+2]*sx,by=base-mesh[i+3]*sy,cx=x0+mesh[i+4]*sx,cy=base-mesh[i+5]*sy;
+  const left=Math.max(0,Math.ceil(Math.min(ax,bx,cx)-.5)),right=Math.min(w-1,Math.floor(Math.max(ax,bx,cx)-.5));
+  const top=Math.max(0,Math.ceil(Math.min(ay,by,cy)-.5)),bottom=Math.min(h-1,Math.floor(Math.max(ay,by,cy)-.5));
+  if(right<left||bottom<top)continue;
+  const ux=bx-ax,uy=by-ay,vx=cx-ax,vy=cy-ay,det=ux*vy-uy*vx;if(Math.abs(det)<1e-12)continue;
+  const p=data[off],q=data[off+1]-p,r=data[off+2]-p;
+  const constant=data[off+(mode==="density"?3:4)];
+  for(let y=top;y<=bottom;y++){
+   const dy=y+.5-ay;
+   for(let x=left;x<=right;x++){
+    const dx=x+.5-ax,s=(dx*vy-dy*vx)/det,t=(ux*dy-uy*dx)/det;
+    if(s< -1e-6||t< -1e-6||s+t>1.000001)continue;
+    const j=y*w+x,val=mode==="drop"?p+q*s+r*t:constant;
+    if(Number.isFinite(val)){shade(pixels,j,val,v);v.net[j]=mesh[i+6]}
+   }
+  }
+ }
+}
+function heat(v,grid,info,pixels){
+ const [rows,cols]=info.shape;
+ const left=v.left||0,top=v.top||0,w=v.rw||v.width,h=v.rh||v.height;
+ for(let y=Math.max(0,top);y<Math.min(h,top+v.height);y++){
+  const row=rows-1-Math.floor((y-top+.5)*rows/v.height);
+  for(let x=Math.max(0,left);x<Math.min(w,left+v.width);x++){
+   const z=grid[row*cols+Math.floor((x-left+.5)*cols/v.width)];
+   if(Number.isFinite(z))shade(pixels,y*w+x,mode==="rise"?z:z+info.ambient,v)
+  }
+ }
+}
+function landmarks(v,s){
+ const map=dataset.layout;
+ if(!map||thermal())return;
+ ctx.save();ctx.translate(v.left-s.bounds[0]*v.sx,v.top+v.height+s.bounds[1]*v.sy);
+ ctx.scale(v.sx,-v.sy);ctx.lineCap="round";ctx.lineJoin="round";
+ function route(points){
+  points.forEach(([x,y],i)=>{if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)})
+ }
+ ctx.strokeStyle="#285957";
+ for(const [k,width,points] of map.traces)if(k===v.layer){
+  ctx.lineWidth=width;ctx.beginPath();route(points);ctx.stroke()
+ }
+ ctx.fillStyle="#9d9270";
+ for(const [layers,loops] of map.pads)if(layers.includes(v.layer)){
+  ctx.beginPath();
+  for(const ring of loops){route(ring);ctx.closePath()}
+  ctx.fill("evenodd")
+ }
+ for(const [layers,x,y,diam,drill] of map.vias)if(layers.includes(v.layer)){
+  ctx.fillStyle="#65877f";ctx.beginPath();ctx.arc(x,y,diam/2,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#0f1e2e";ctx.beginPath();ctx.arc(x,y,drill/2,0,Math.PI*2);ctx.fill()
+ }
+ ctx.restore()
+}
+function visiblePins(v){
+ return cases[index].pins.filter(p=>thermal()||p.layer===v.layer).slice(0,38)
+}
+function marks(v){
+ let rects=[],size=12*v.dpi;const s=cases[index];
+ ctx.save();ctx.font="600 "+size+"px system-ui";ctx.textBaseline="middle";ctx.textAlign="left";
+ const pins=visiblePins(v).map(p=>[p.x_mm,p.y_mm,p.pin]);
+ if(thermal())pins.unshift([s.heat.peak[0],s.heat.peak[1],"最高 "+fmt(s.heat.peak[2],5)+" °C"]);
+ for(const [px,py,txt] of pins){
+  const x=v.left+(px-s.bounds[0])*v.sx,y=v.top+v.height-(py-s.bounds[1])*v.sy;
+  if(x<v.left-1||x>v.left+v.width+1||y<v.top-1||y>v.top+v.height+1)continue;
+  const tag=txt.length>24?txt.slice(0,23)+"…":txt;
+  ctx.fillStyle="#0d1e2f";ctx.beginPath();ctx.arc(x,y,size*.27,0,2*Math.PI);ctx.fill();
+  ctx.strokeStyle="#fff";ctx.lineWidth=1.3*v.dpi;ctx.stroke();
+  const w=ctx.measureText(tag).width+size,h=1.7*size;
+  const onRight=x>chart.width/2;
+  const placeRight=onRight?(x+size+w<=chart.width-2):(x-size-w<2);
+  const a=placeRight?x+.75*size:x-.75*size-w,b=y-h/2;
+  if(a<2||b<2||a+w>chart.width-2||b+h>chart.height-2||rects.some(k=>a<k[2]&&a+w>k[0]&&b<k[3]&&b+h>k[1]))continue;
+  rects.push([a,b,a+w,b+h]);
+  ctx.fillStyle="#0d2136e8";ctx.fillRect(a,b,w,h);ctx.fillStyle="#fff";ctx.fillText(tag,a+size*.5,y)
+ }
+ ctx.restore()
+}
+function probe(x,y){
+ const v=view;if(!v)return;
+ const s=cases[index],col=Math.floor(x-v.left),row=Math.floor(y-v.top);
+ if(col<0||col>=v.width||row<0||row>=v.height){text("point","移动指针查看坐标和数值");return}
+ pointer=[x,y];
+ const p=Math.floor(y)*(v.rw||v.width)+Math.floor(x),z=v.read[p],net=thermal()?"":s.nets[v.net[p]];
+ if($("markers").checked){
+  let pin=null,best=6*v.dpi;
+  for(const t of visiblePins(v)){
+   const d=Math.hypot(v.left+(t.x_mm-s.bounds[0])*v.sx-x,v.top+v.height-(t.y_mm-s.bounds[1])*v.sy-y);
+   if(d<=best){pin=t;best=d}
+  }
+  if(pin){
+   const reading=thermal()?pin.temperature_c:pin.volts;
+   const label=thermal()?"板温":"电位";
+   const value=Number.isFinite(reading)?label+" "+fmt(reading,7)+(thermal()?" °C":" V"):"无求解数据";
+   text("point",pin.pin+"　·　"+pin.net+"　·　"+value);
+   return
+  }
+ }
+ const xy="X "+fmt((col+.5)/v.sx+s.bounds[0])+"   Y "+fmt((v.height-row-.5)/v.sy+s.bounds[1])+" mm";
+ text("point",xy+"　·　"+(Number.isFinite(z)?(net?net+"　":"")+fmt(z,6)+" "+units[mode]:"无求解数据"))
+}
+async function render(){
+ const id=++revision,s=cases[index],layer=s.layers.find(v=>v.number===Number($("layer").value));
+ view=null;pointer=null;$("cross").hidden=true;
+ for(const btn of controls){btn.setAttribute("aria-pressed",String(mode===btn.dataset.m));btn.disabled=!s.heat&&["rise","temp"].includes(btn.dataset.m)}
+ $("layer").disabled=thermal()||!layer;
+ const dpi=Math.min(2,window.devicePixelRatio||1),pad=16*dpi;
+ chart.width=Math.max(1,Math.round(chart.clientWidth*dpi));chart.height=Math.max(1,Math.round(chart.clientHeight*dpi));
+ const [x0,y0,x1,y1]=s.bounds,dx=x1-x0,dy=y1-y0;
+ const ratio=zoom*Math.min((chart.width-2*pad)/dx,(chart.height-2*pad)/dy);
+ const w=Math.max(1,Math.round(dx*ratio)), h=Math.max(1,Math.round(dy*ratio));
+ const rw=chart.width,rh=chart.height;
+ function origin(span,size,i){
+  const n=Math.round(Math.min(pad,Math.max(span-size-pad,span/2-center[i]*size)));
+  const pos=size<=span-2*pad?Math.round((span-size)/2):n;
+  center[i]=(span/2-pos)/size;
+  return pos
+ }
+ const left=origin(rw,w,0),top=origin(rh,h,1);
+ chart.classList.toggle("enlarged",zoom>1);
+ $("minus").disabled=zoom<=1;$("plus").disabled=zoom>=32;text("fit",Math.round(zoom*100)+"%");
+ const [low,high,peak]=limits();
+ const v={dpi,layer:layer?.number,width:w,height:h,sx:w/dx,sy:h/dy,left,top,rw,rh,low,high,read:new Float32Array(rw*rh).fill(NaN),net:new Int32Array(rw*rh).fill(-1)};
+ text("unit",titles[mode]+"　"+units[mode]);text("min",fmt(low,4));text("max",(peak>high?"≥ ":"")+fmt(high,4));
+ text("point","移动指针查看坐标和数值");
+ text("help",(thermal()?"按整板热网格显示。":"按所选铜层显示。")+"各工况共用色标。"+(peak>high?"极大值用红色标出，最高 "+fmt(peak)+" "+units[mode]+"。":"")+(zoom>1?"拖动平移，按 F 显示整板。":"用 + 放大查看走线，原始数据见下方。"));
+ showNote("正在绘图…");
+ try{
+  if(!thermal()&&!layer)throw Error("当前工况没有铜层分布数据");
+  const raw=await Promise.all((thermal()?[s.heat.block]:[layer.mesh,layer.values]).map(decode));if(id!==revision)return;
+  const pixels=ctx.createImageData(rw,rh);
+  if(thermal())heat(v,raw[0],s.heat,pixels.data);else copper(v,raw[0],raw[1],pixels.data);
+  const surface=document.createElement("canvas");surface.width=rw;surface.height=rh;surface.getContext("2d").putImageData(pixels,0,0);
+  const outline=new Path2D();
+  if(s.outlines.length){
+   for(const ring of s.outlines){
+    ring.forEach(([x,y],i)=>{const a=v.left+(x-x0)*v.sx,b=v.top+h-(y-y0)*v.sy;if(!i)outline.moveTo(a,b);else outline.lineTo(a,b)});
+    outline.closePath()
+   }
+  }else outline.rect(v.left,v.top,w,h);
+  ctx.fillStyle="#15333b";ctx.fill(outline,"evenodd");
+  ctx.save();ctx.clip(outline,"evenodd");landmarks(v,s);ctx.drawImage(surface,0,0);ctx.restore();
+  ctx.strokeStyle="#5a968b";ctx.lineWidth=1.1*dpi;ctx.stroke(outline);
+  if($("markers").checked)marks(v);
+  view=v;showNote();chart.dataset.rendered=String(id);
+ }catch(e){if(id===revision)showNote(e.message+"　数值对比见下方。")}
+}
+cases.forEach((s,i)=>$("case").append(option(i,s.name)));
+$("case").onchange=e=>selectCase(Number(e.target.value));
+$("markers").onchange=$("layer").onchange=render;
+for(const button of controls)button.onclick=()=>{mode=button.dataset.m;render()};
+for(const button of document.querySelectorAll(".pick"))button.onclick=()=>{selectCase(Number(button.closest("tr").dataset.scene));$("top").scrollIntoView()};
+for(const table of document.querySelectorAll("table")){
+ const wrap=document.createElement("div");wrap.className="scroller";table.before(wrap);wrap.append(table)
+}
+function setZoom(value,anchor=null){
+ const next=Math.min(32,Math.max(1,value)),v=view;
+ if(next===1)center=[.5,.5];
+ else if(anchor&&v){
+  center[0]+=(anchor[0]-v.rw/2)/v.width*(1-zoom/next);
+  center[1]+=(anchor[1]-v.rh/2)/v.height*(1-zoom/next)
+ }
+ zoom=next;render()
+}
+$("plus").onclick=()=>setZoom(zoom*1.5);
+$("minus").onclick=()=>setZoom(zoom/1.5);
+$("fit").onclick=()=>setZoom(1);
+function position(e){
+ const box=chart.getBoundingClientRect();
+ return [(e.clientX-box.left)*chart.width/box.width,(e.clientY-box.top)*chart.height/box.height]
+}
+function place(x,y,keyboard=false){
+ const cross=$("cross");
+ cross.hidden=!keyboard;
+ cross.style.left=(100*x/chart.width)+"%";cross.style.top=(100*y/chart.height)+"%";
+ probe(x,y)
+}
+chart.addEventListener("wheel",e=>{
+ if(!view||!e.deltaY||!e.ctrlKey&&document.activeElement!==chart)return;
+ if(!e.ctrlKey&&zoom===1&&e.deltaY>0)return;
+ e.preventDefault();setZoom(zoom*(e.deltaY>0?1/1.3:1.3),position(e))
+},{passive:false});
+chart.onpointerdown=e=>{
+ if(!view||!e.isPrimary||e.button!==0)return;
+ if(zoom>1){
+  chart.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];
+  chart.style.cursor="grabbing"
+ }
+ place(...position(e),e.pointerType==="touch")
+};
+chart.onpointermove=e=>{
+ if(!e.isPrimary)return;
+ if(drag){
+  chart.style.transform="translate("+(e.clientX-drag[0])+"px,"+(e.clientY-drag[1])+"px)";
+  return
+ }
+ place(...position(e),e.pointerType==="touch")
+};
+chart.onpointerup=chart.onpointercancel=e=>{
+ if(!drag||!e.isPrimary)return;
+ const dx=e.clientX-drag[0],dy=e.clientY-drag[1];
+ drag=null;chart.style.transform="";chart.style.cursor="";
+ if(e.type==="pointercancel"||!view)return;
+ if(Math.hypot(dx,dy)<3){place(...position(e),e.pointerType==="touch");return}
+ center[0]-=dx*view.rw/chart.clientWidth/view.width;
+ center[1]-=dy*view.rh/chart.clientHeight/view.height;
+ render()
+};
+chart.ondblclick=e=>setZoom(zoom<32?zoom*2:1,position(e));
+chart.onkeydown=e=>{
+ if(e.key==="f"||e.key==="F"||e.key==="0"){e.preventDefault();setZoom(1);return}
+ if(!e.ctrlKey&&!e.metaKey&&["-","+","="].includes(e.key)){e.preventDefault();setZoom(zoom*(e.key==="-"?1/1.5:1.5));return}
+ const move={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
+ if(!view||!move)return;e.preventDefault();
+ const p=pointer||[chart.width/2,chart.height/2],step=e.shiftKey?10:1;
+ place(Math.max(0,view.left,Math.min(view.rw-1,view.left+view.width-1,p[0]+move[0]*step)),Math.max(0,view.top,Math.min(view.rh-1,view.top+view.height-1,p[1]+move[1]*step)),true)
+};
+let timer;window.addEventListener("resize",()=>{clearTimeout(timer);timer=setTimeout(render,70)});
+selectCase(cases.reduce((n,s,i)=>s.row.drop_mv>cases[n].row.drop_mv?i:n,0));
+</script>
+</body>
+</html>

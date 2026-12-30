@@ -1,0 +1,7 @@
+case,metric,point,value,unit,split
+空载,voltage,J3 · 支路,5.010,V,fit
+额定,voltage,J3 · 支路,4.9879076508,V,fit
+满载,voltage,J3 · 支路,4.9651299678,V,test
+空载,current,source,5,mA,fit
+额定,current,source,1005,mA,fit
+满载,current,source,2005,mA,test

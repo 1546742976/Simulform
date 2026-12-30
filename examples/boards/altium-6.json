@@ -1,0 +1,104 @@
+[
+  {
+    "name": "IC1 → C2 · 0 A",
+    "source": {
+      "volts": 1,
+      "positive": [
+        "IC1.7"
+      ],
+      "negative": [
+        "IC1.2"
+      ]
+    },
+    "loads": [
+      {
+        "name": "C2",
+        "positive": [
+          "C2.2"
+        ],
+        "negative": [
+          "C2.1"
+        ],
+        "amps": 0,
+        "distribution": "equal"
+      }
+    ],
+    "settings": {
+      "precise": true,
+      "temperature_c": 20,
+      "thermal": false,
+      "mesh_mm": 0.09,
+      "plating_um": 25,
+      "rho20": 1.680672268907563e-8,
+      "tcr": 0.00393
+    }
+  },
+  {
+    "name": "IC1 → C2 · 0.05 A",
+    "source": {
+      "volts": 1,
+      "positive": [
+        "IC1.7"
+      ],
+      "negative": [
+        "IC1.2"
+      ]
+    },
+    "loads": [
+      {
+        "name": "C2",
+        "positive": [
+          "C2.2"
+        ],
+        "negative": [
+          "C2.1"
+        ],
+        "amps": 0.05,
+        "distribution": "equal"
+      }
+    ],
+    "settings": {
+      "precise": true,
+      "temperature_c": 20,
+      "thermal": false,
+      "mesh_mm": 0.09,
+      "plating_um": 25,
+      "rho20": 1.680672268907563e-8,
+      "tcr": 0.00393
+    }
+  },
+  {
+    "name": "IC1 → C2 · 0.1 A",
+    "source": {
+      "volts": 1,
+      "positive": [
+        "IC1.7"
+      ],
+      "negative": [
+        "IC1.2"
+      ]
+    },
+    "loads": [
+      {
+        "name": "C2",
+        "positive": [
+          "C2.2"
+        ],
+        "negative": [
+          "C2.1"
+        ],
+        "amps": 0.1,
+        "distribution": "equal"
+      }
+    ],
+    "settings": {
+      "precise": true,
+      "temperature_c": 20,
+      "thermal": false,
+      "mesh_mm": 0.09,
+      "plating_um": 25,
+      "rho20": 1.680672268907563e-8,
+      "tcr": 0.00393
+    }
+  }
+]

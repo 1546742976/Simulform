@@ -1,0 +1,139 @@
+"""Check faults on a selected rail even when its shorting net was not selected."""
+
+from pathlib import Path
+
+import pytest
+from shapely import box
+
+from simulform.batch import solve_cases
+from simulform.board import Board, DesignError, Layer, Pad, Region, Trace, Via
+from simulform.copper import GRID, circuit_shorts, physical_copper
+from simulform.dc import simulate
+from simulform.demo import reference_board, reference_case
+from simulform.importer import read_board
+from simulform.project import Project
+from simulform.scenario import Heat, Load, Scenario, Settings, Source
+
+
+@pytest.mark.parametrize(
+    "kind,feature",
+    [
+        ("traces", Trace("a", "DATA", 0, ((10.0, 7.0), (10.0, 9.0)), 0.2)),
+        ("regions", Region("a", "DATA", 0, box(9, 7.5, 10, 8.5))),
+        ("pads", Pad("a", "J3", "1", "DATA", (10, 8), (0,), 1.2, 1.5)),
+        ("vias", Via("a", "DATA", (10, 8), 0.5, 0.2, 0, 1)),
+    ],
+)
+def test_short_to_an_unselected_signal_blocks_the_affected_supply(kind, feature):
+    b = reference_board()
+    getattr(b, kind).append(feature)
+    with pytest.raises(DesignError, match=r"L1 \+5V 与 DATA 铜面重叠"):
+        simulate(b, reference_case())
+
+
+def test_short_on_return_and_foreign_net_bridging_both_rails():
+    b = reference_board()
+    b.traces.append(Trace("t", "CLK", 0, ((9.5, 3.0), (9.5, 6.0)), 0.25))
+    with pytest.raises(DesignError, match="GND 与 CLK 铜面重叠"):
+        simulate(b, reference_case())
+    b.traces.append(Trace("t2", "CLK", 0, ((9.5, 6.0), (9.5, 8.0)), 0.25))
+    selected = {"+5V", "GND"}
+    pairs = circuit_shorts(b, physical_copper(b, selected), selected)
+    assert {(a, z) for a, z, _, _ in pairs} == {("+5V", "CLK"), ("GND", "CLK")}
+
+
+def test_foreign_short_other_layer_cutout_and_clipped_copper_are_irrelevant():
+    b = reference_board()
+    b.holes.append(box(12, 8.35, 13, 8.9))
+    b.regions.extend(
+        [
+            Region("a", "A", 0, box(7, 5.5, 8, 6.5)),
+            Region("b", "B", 0, box(7.5, 5.5, 9, 6.5)),  # short elsewhere
+            Region("c", "C", 1, box(7, 3.0, 9, 8.5)),  # crosses both on L2
+            Region("d", "D", 0, box(12.1, 8.41, 12.9, 8.49)),  # inside a cutout
+            Region("e", "E", 0, box(-1, -1, -0.5, -0.5)),
+            Region("f", "+5V", 0, box(-1, -1, -0.5, -0.5)),  # outside the outline
+        ]
+    )
+    good = simulate(b, reference_case())
+    assert 0.039 < good.loads[0].drop_v < 0.041
+    assert good.electrical.kcl_error_a < 1e-8
+
+
+def test_grid_sliver_on_long_trace_is_not_a_short():
+    b = reference_board()
+    # A single-grid rounding residue can exceed the area cutoff on a long edge.
+    b.regions.append(Region("g", "X", 0, box(6, 8.5 - GRID, 22, 9.1)))
+    assert simulate(b, reference_case()).loads[0].drop_v == pytest.approx(0.04, abs=1e-6)
+    b.regions[-1] = Region("g", "X", 0, box(6, 8.49, 22, 9.1))
+    with pytest.raises(DesignError, match="铜面重叠"):
+        simulate(b, reference_case())
+
+
+def test_temperature_limit_precedes_convergence():
+    b, c = reference_board(), reference_case(1.5, 0.7)
+    cfg = c.settings
+    cfg.thermal = True
+    cfg.h_top = cfg.h_bottom = 17.6
+    cfg.k_board, cfg.k_copper = 0.3, 390
+    cfg.tolerance_c = 5.0
+    c.heat = [Heat("J2", 1.885)]
+    assert simulate(b, c).heat.peak[2] == pytest.approx(498.93, abs=0.2)
+    # The next case crosses 500 °C on iteration 2 while meeting the 5 °C
+    # residual criterion. Convergence alone must not admit an invalid state.
+    c.heat[0].watts = 1.895
+    with pytest.raises(DesignError, match="温度越界"):
+        simulate(b, c)
+
+
+def test_large_precise_step_keeps_requested_result_without_false_zero_change():
+    b = reference_board()
+    p = Project(b, [reference_case(mesh=h) for h in (0.4, 20.0, 11.0, 10.0)])
+    results = {}
+    assert not solve_cases(p, range(len(p.cases)), lambda i, r: results.update({i: r.meta}))
+    for i in (1, 2):
+        m = results[i]
+        exact = simulate(b, p.cases[i])
+        assert m["triangles"] == len(exact.network.area)
+        assert m["loads"][0]["drop_v"] == pytest.approx(exact.loads[0].drop_v)
+        assert m["mesh_change"] is None
+        assert any("10 mm" in note and "未评估" in note for note in m["notes"])
+    # A genuinely refined straight strip can give the same exact voltage.
+    for i in (0, 3):
+        assert results[i]["mesh_change"] == pytest.approx(0, abs=1e-8)
+        assert not results[i]["notes"]
+
+
+def test_different_requested_steps_can_produce_identical_triangles():
+    b = Board("tiny", "test", [Layer("Top", 35.0)], box(-1, -1, 4, 4))
+    for i, net in enumerate(("+5V", "GND"), 1):
+        for j, x in enumerate((0.0, 1.5), 1):
+            b.pads.append(Pad(f"J{j}.{i}", f"J{j}", str(i), net, (x, i), (0,), 1.0, 0.5))
+        b.regions.append(Region(net, net, 0, box(0.4, i - 0.125, 1.1, i + 0.125)))
+    p = Project(b.finish(), [reference_case(mesh=1.0)])
+    results = []
+    assert not solve_cases(p, [0], lambda i, r: results.append(r.meta))
+    [m] = results
+    assert m["triangles"] == 4 and m["mesh_change"] is None
+    assert any("单元数未增加（4 → 4）" in note for note in m["notes"])
+
+
+CARD = Path(".work/boards/PCB_Business_Card.PcbDoc")
+
+
+@pytest.mark.external
+@pytest.mark.skipif(not CARD.is_file(), reason="requires the original NFC card fixture")
+def test_nfc_overlapping_coil_nets_do_not_invalidate_independent_vdd_loop():
+    b = read_board(CARD)
+
+    def circuit(src, dst):
+        return Scenario(
+            "NFC",
+            Source((src,), ("IC1.2",), 1),
+            [Load("test", (dst,), ("C2.1",), 0.1)],
+            settings=Settings(mesh_mm=0.15),
+        )
+
+    with pytest.raises(DesignError, match=r"L1 Net\*_1 与 Net\*_0 铜面重叠"):
+        simulate(b, circuit("IC1.8", "*.1"))
+    assert simulate(b, circuit("IC1.7", "C2.2")).loads[0].drop_v == pytest.approx(0.015886, abs=2e-6)

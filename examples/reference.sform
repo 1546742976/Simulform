@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "design": null,
+  "board": "reference",
+  "fingerprint": "simulform:reference:1",
+  "selected": 1,
+  "cases": [
+    {
+      "name": "双线基准 0 A",
+      "source": {
+        "positive": [
+          "J1.1"
+        ],
+        "negative": [
+          "J1.2"
+        ],
+        "volts": 5.0
+      },
+      "loads": [
+        {
+          "name": "J2",
+          "positive": [
+            "J2.1"
+          ],
+          "negative": [
+            "J2.2"
+          ],
+          "amps": 0.0,
+          "distribution": "bonded"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": true,
+        "mesh_mm": 0.4,
+        "temperature_c": 20.0,
+        "copper_um": [],
+        "gaps_mm": [],
+        "board_mm": 1.6,
+        "plating_um": null,
+        "rho20": 1.724e-08,
+        "tcr": 0.00393,
+        "thermal": false,
+        "thermal_mm": 1.0,
+        "h_top": null,
+        "h_bottom": null,
+        "k_board": null,
+        "k_copper": null,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [],
+      "probes": []
+    },
+    {
+      "name": "双线基准 1 A",
+      "source": {
+        "positive": [
+          "J1.1"
+        ],
+        "negative": [
+          "J1.2"
+        ],
+        "volts": 5.0
+      },
+      "loads": [
+        {
+          "name": "J2",
+          "positive": [
+            "J2.1"
+          ],
+          "negative": [
+            "J2.2"
+          ],
+          "amps": 1.0,
+          "distribution": "bonded"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": true,
+        "mesh_mm": 0.4,
+        "temperature_c": 20.0,
+        "copper_um": [],
+        "gaps_mm": [],
+        "board_mm": 1.6,
+        "plating_um": null,
+        "rho20": 1.724e-08,
+        "tcr": 0.00393,
+        "thermal": false,
+        "thermal_mm": 1.0,
+        "h_top": null,
+        "h_bottom": null,
+        "k_board": null,
+        "k_copper": null,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [],
+      "probes": []
+    },
+    {
+      "name": "双线基准 2 A",
+      "source": {
+        "positive": [
+          "J1.1"
+        ],
+        "negative": [
+          "J1.2"
+        ],
+        "volts": 5.0
+      },
+      "loads": [
+        {
+          "name": "J2",
+          "positive": [
+            "J2.1"
+          ],
+          "negative": [
+            "J2.2"
+          ],
+          "amps": 2.0,
+          "distribution": "bonded"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": true,
+        "mesh_mm": 0.4,
+        "temperature_c": 20.0,
+        "copper_um": [],
+        "gaps_mm": [],
+        "board_mm": 1.6,
+        "plating_um": null,
+        "rho20": 1.724e-08,
+        "tcr": 0.00393,
+        "thermal": false,
+        "thermal_mm": 1.0,
+        "h_top": null,
+        "h_bottom": null,
+        "k_board": null,
+        "k_copper": null,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [],
+      "probes": []
+    }
+  ],
+  "analysis": {}
+}

@@ -1,0 +1,149 @@
+[
+  {
+    "name": "U3 → U2 · 0 A",
+    "source": {
+      "volts": 3.3,
+      "positive": [
+        "U3.1"
+      ],
+      "negative": [
+        "U3.3",
+        "U3.9",
+        "U3.11"
+      ]
+    },
+    "loads": [
+      {
+        "name": "U2",
+        "positive": [
+          "U2.1"
+        ],
+        "negative": [
+          "U2.9",
+          "U2.19",
+          "U2.20",
+          "U2.21",
+          "U2.22",
+          "U2.23",
+          "U2.24",
+          "U2.25",
+          "U2.26",
+          "U2.27"
+        ],
+        "amps": 0,
+        "distribution": "equal"
+      }
+    ],
+    "settings": {
+      "precise": true,
+      "temperature_c": 20,
+      "thermal": false,
+      "mesh_mm": 0.1,
+      "copper_um": [
+        35,
+        35
+      ],
+      "board_mm": 1.6,
+      "plating_um": 20,
+      "rho20": 1.724e-8
+    }
+  },
+  {
+    "name": "U3 → U2 · 0.05 A",
+    "source": {
+      "volts": 3.3,
+      "positive": [
+        "U3.1"
+      ],
+      "negative": [
+        "U3.3",
+        "U3.9",
+        "U3.11"
+      ]
+    },
+    "loads": [
+      {
+        "name": "U2",
+        "positive": [
+          "U2.1"
+        ],
+        "negative": [
+          "U2.9",
+          "U2.19",
+          "U2.20",
+          "U2.21",
+          "U2.22",
+          "U2.23",
+          "U2.24",
+          "U2.25",
+          "U2.26",
+          "U2.27"
+        ],
+        "amps": 0.05,
+        "distribution": "equal"
+      }
+    ],
+    "settings": {
+      "precise": true,
+      "temperature_c": 20,
+      "thermal": false,
+      "mesh_mm": 0.1,
+      "copper_um": [
+        35,
+        35
+      ],
+      "board_mm": 1.6,
+      "plating_um": 20,
+      "rho20": 1.724e-8
+    }
+  },
+  {
+    "name": "U3 → U2 · 0.1 A",
+    "source": {
+      "volts": 3.3,
+      "positive": [
+        "U3.1"
+      ],
+      "negative": [
+        "U3.3",
+        "U3.9",
+        "U3.11"
+      ]
+    },
+    "loads": [
+      {
+        "name": "U2",
+        "positive": [
+          "U2.1"
+        ],
+        "negative": [
+          "U2.9",
+          "U2.19",
+          "U2.20",
+          "U2.21",
+          "U2.22",
+          "U2.23",
+          "U2.24",
+          "U2.25",
+          "U2.26",
+          "U2.27"
+        ],
+        "amps": 0.1,
+        "distribution": "equal"
+      }
+    ],
+    "settings": {
+      "precise": true,
+      "temperature_c": 20,
+      "thermal": false,
+      "mesh_mm": 0.1,
+      "copper_um": [
+        35,
+        35
+      ],
+      "board_mm": 1.6,
+      "plating_um": 20,
+      "rho20": 1.724e-8
+    }
+  }
+]
