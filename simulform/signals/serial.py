@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from itertools import pairwise
 
 import numpy as np
 
@@ -35,6 +36,38 @@ def tran(text, probes, title, stop, step, notes, cancel, profile="analog"):
         title, "\n".join(text), probes, Analysis(duration=stop, step=step, profile=profile), notes=notes
     )
     return simulate(exp, cancel=cancel)
+
+
+def _i2c_samples(c, releases, high_time, lo, hi):
+    """Pair both threshold crossings inside each intended SCL-high window."""
+    start = edges_at(c, "V(SCL)", lo)
+    reached = edges_at(c, "V(SCL)", hi)
+    windows = [(t, t + high_time) for t in releases]
+    first = np.searchsorted(start, windows)
+    last = np.searchsorted(reached, windows)
+    samples = []
+    for (a, b), (j, k) in zip(first, last, strict=True):
+        if b == a + 1 and k == j + 1 and start[a] < reached[j]:
+            samples.append((start[a], reached[j]))
+        else:
+            samples.append(None)
+    valid = len(start) == len(reached) == len(samples) and None not in samples
+    return samples, valid
+
+
+def _i2c_levels(c, clock_times, data_times, vol, iol):
+    """Sample intended lows independently of whether the receiver could decode them."""
+    levels = {}
+    readings = {}
+    for line, times in (("SCL", clock_times), ("SDA", data_times)):
+        voltage = float(max(interp(c, f"V({line})", times)))
+        current = c.values[f"I(R{line})"]
+        peak = float(current.max())
+        steady = float(max(np.interp(times, c.x, current)))
+        levels[line] = dict(vol_v=voltage, sink_a=peak, low_pullup_a=steady)
+        ok = voltage <= vol and peak <= iol
+        readings[f"{line} · 低电平 / 上拉峰值"] = f"{eng(voltage, 'V')} / {eng(peak, 'A')}    {mark(ok)}"
+    return levels, readings
 
 
 def i2c(v, project, cancel):
@@ -81,7 +114,9 @@ def i2c(v, project, cancel):
         step,
         [
             "一个主机写入一个 7 位从机，ACK 槽用等效开漏管驱动。两线各自使用相同的总电容、上拉和下拉电阻。未模拟仲裁、时钟拉伸与多主机。",
-            "按接收端 30% 和 70% 电平实测总线边沿。检查上升时间、时钟高低时间、数据建立时间、低电平和灌电流。",
+            "按接收端 30% 和 70% 电平实测总线边沿。检查上升时间、时钟高低时间和数据建立时间。",
+            "SCL 在每次释放前采样。SDA 检查起始、每个应为低的位（含 ACK）和停止前。取两线各自最大的低电平。",
+            "灌电流按两条上拉支路各自的峰值保守筛查，包含释放尖峰。该值不等于开漏管的瞬态电流。",
         ],
         cancel,
         profile="power_fine" if v.get("_routes") else "analog",
@@ -93,21 +128,31 @@ def i2c(v, project, cancel):
     )
     clock = "V(SCL)"
     data = "V(SDA)"
-    rises = slew(c, clock, lo, hi) + slew(c, data, lo, hi)
-    falls = slew(c, clock, lo, hi, False) + slew(c, data, lo, hi, False)
+    # Count complete transitions separately. Extra clock edges must not mask missing data edges.
+    releases = [t for t, gate in scl if not gate]
+    data_pulses = sum(a[1] and not b[1] for a, b in pairwise(sda))
+    rises, falls, edge_errors = [], [], []
+    for key, expected in ((clock, len(releases)), (data, data_pulses)):
+        up, down = slew(c, key, lo, hi), slew(c, key, lo, hi, False)
+        if len(up) != expected or len(down) != expected:
+            edge_errors.append(f"{key} 完整上升沿 {len(up)}，下降沿 {len(down)}（各应有 {expected} 个）")
+        rises.extend(up)
+        falls.extend(down)
     measured = max(rises, default=None)
     fall = max(falls, default=None)
     passed = measured is not None and measured <= rise_limit
-    clock_high = edges_at(c, clock, hi)
-    clock_begin = edges_at(c, clock, lo)
+    samples, complete = _i2c_samples(c, releases, period - low_time, lo, hi)
     ch = timings(c, data, lo, hi)
     low = min(pulses(c, clock, lo, False), default=None)
     high = min(pulses(c, clock, hi), default=None)
     setup = []
     decoded = []
-    for i, t in enumerate(clock_high[: len(bits)]):
+    for i, sample in enumerate(samples[:-1]):
+        if sample is None:
+            decoded.append(None)
+            continue
+        before, t = sample
         level = float(interp(c, data, t))
-        before = clock_begin[i]
         stable = stable_window(ch, before, 0.0, stop)[0]
         observed = logic(level, lo, hi)
         if logic(float(interp(c, data, before)), lo, hi) != observed or observed is None:
@@ -129,14 +174,26 @@ def i2c(v, project, cancel):
     valid_ack = len(acks) == len(stream) and all(acks)
     start_ok = any(interp(c, clock, t) >= hi and t < t0 for t in edges_at(c, data, lo, False))
     stop_ok = any(interp(c, clock, t) >= hi and t > end for t in edges_at(c, data, hi))
-    ok = bool(start_ok and stop_ok and len(clock_high) == len(bits) + 1 and octets == stream and valid_ack)
-    vol = float(c.values[data].min())
-    sink = float(c.values["I(RSDA)"].max())
+    ok = bool(start_ok and stop_ok and complete and octets == stream and valid_ack)
+    data_lows = [t0, *(releases[i] for i, bit in enumerate(bits) if not bit), releases[-1]]
+    levels, readings = _i2c_levels(c, releases, data_lows, v["vol"], v["iol"])
+    vol = max(row["vol_v"] for row in levels.values())
+    sink = max(row["sink_a"] for row in levels.values())
     drive_ok = bool(vol <= v["vol"] and sink <= v["iol"])
     timing_ok = bool(
-        low and high and low >= low_min and high >= high_min and setup and min(setup) >= su_min
+        complete
+        and not edge_errors
+        and low
+        and high
+        and low >= low_min
+        and high >= high_min
+        and setup
+        and min(setup) >= su_min
     )
     timing_details = [mark(timing_ok)]
+    if not complete:
+        timing_details.append("时钟缺少完整上升沿或出现额外跳变")
+    timing_details.extend(edge_errors)
     for name, actual, minimum in (
         ("SCL 高", high, high_min),
         ("SCL 低", low, low_min),
@@ -144,7 +201,8 @@ def i2c(v, project, cancel):
     ):
         if actual is None or actual < minimum:
             timing_details.append(f"{name} {eng(actual, 's')}（下限 {eng(minimum, 's')}）")
-    electric = bool(passed and drive_ok and timing_ok and fall is not None and fall <= 300e-9)
+    fall_ok = fall is not None and fall <= 300e-9
+    electric = bool(passed and drive_ok and timing_ok and fall_ok)
     c.info.update(
         checks={
             "data": ok,
@@ -162,6 +220,7 @@ def i2c(v, project, cancel):
             setup_s=min(setup, default=None),
             sink_a=sink,
             vol_v=vol,
+            **levels,
             decoded=octets,
         ),
         readings={
@@ -175,10 +234,15 @@ def i2c(v, project, cancel):
             "从机应答": "全部 ACK" if valid_ack else "NACK 或未识别",
             "30% → 70% 上升": eng(measured, "s") + "  /  " + eng(rise_limit, "s") + "    " + mark(passed),
             "RC 理论上升时间": eng(rise_expected, "s"),
-            "70% → 30% 下降": eng(fall, "s"),
+            "70% → 30% 下降": eng(fall, "s") + "  /  300 ns    " + mark(fall_ok),
             "最短时钟高 / 低": eng(high, "s") + " / " + eng(low, "s"),
             "最短数据建立": eng(min(setup, default=None), "s"),
             "低电平 / 灌电流": eng(vol, "V") + " / " + eng(sink, "A") + "    " + mark(drive_ok),
+            "低电平 / 上拉峰值上限": eng(v["vol"], "V") + " / " + eng(v["iol"], "A"),
+            **readings,
+            "低电平时上拉电流 SCL / SDA": " / ".join(
+                eng(row["low_pullup_a"], "A") for row in levels.values()
+            ),
         },
     )
     c.info["marker_channel"] = "V(SDA)"

@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from simulform.board import DesignError
+from simulform.project import Project
 from simulform.signals.can import checksum, encode_frame, parse_frame
 from simulform.signals.lab import recipe, run_lab
 from simulform.signals.ngspice import find_engine
@@ -53,6 +54,100 @@ def test_i2c_pullup_and_sink(tmp_path, r, want, rise, elec):
         assert c.export(tmp_path).exists()
         bad = run("i2c", pullup=r, ack="no")
         assert not bad.info["checks"]["data"]
+
+
+def routed_bus(line, **params):
+    try:
+        find_engine()
+    except DesignError:
+        pytest.skip("requires ngspice")
+    pads = {"SCL": ("U1.7", "J4.3"), "SDA": ("U1.8", "J4.4")}
+    source, destination = pads[line]
+    experiment = recipe("i2c")
+    experiment["config"]["params"].update(params)
+    experiment["routes"] = {line: {"source": source, "destination": destination, "reference": "GND"}}
+    return run_lab(experiment, Project.create())
+
+
+@pytest.mark.parametrize("line", ["SCL", "SDA"])
+def test_i2c_pullup_peak_checks_each_line_independently(line, tmp_path):
+    c = routed_bus(line, pullup=1100)
+    other = "SDA" if line == "SCL" else "SCL"
+    peak = max(c.values[f"I(R{line})"])
+    assert peak > 0.003 > max(c.values[f"I(R{other})"])
+    assert c.info["checks"]["data"] and c.info["checks"]["timing"]
+    assert not c.info["checks"]["sink"] and not c.info["checks"]["electrical"]
+    m = c.info["measurements"]
+    assert m["sink_a"] == peak == m[line]["sink_a"]
+    assert m[other]["sink_a"] == max(c.values[f"I(R{other})"])
+    readings = c.info["readings"]
+    assert "未通过" in readings[f"{line} · 低电平 / 上拉峰值"]
+    assert "未通过" not in readings[f"{other} · 低电平 / 上拉峰值"]
+    report = c.export(tmp_path).read_text("utf-8")
+    assert f"{line} · 低电平 / 上拉峰值" in report
+    assert readings[f"{line} · 低电平 / 上拉峰值"] in report
+
+
+@pytest.mark.parametrize("line", ["SCL", "SDA"])
+def test_i2c_low_level_is_not_the_ringing_undershoot(line):
+    c = routed_bus(line, pullup=220, ron=20, cap=15e-12, vol=0.25, iol=0.03)
+    assert c.values[f"V({line})"].min() < 0.1
+    m = c.info["measurements"]
+    assert m["vol_v"] == pytest.approx(3.3 * 20 / 240, abs=1e-4)
+    for key in ("SCL", "SDA"):
+        assert m[key]["vol_v"] == pytest.approx(0.275, abs=1e-4)
+    assert m["sink_a"] < 0.03 and c.info["checks"]["data"]
+    assert not c.info["checks"]["sink"] and not c.info["checks"]["electrical"]
+
+
+@pytest.mark.parametrize(
+    "line,addr,payload,limit,worst",
+    [("SDA", 127, "FF", 0.54, 0.5958), ("SCL", 80, "A5", 0.47, 0.4947)],
+)
+def test_i2c_samples_all_intended_lows_even_if_receiver_misses_edges(line, addr, payload, limit, worst):
+    c = routed_bus(line, address=addr, data=payload, pullup=2200, cap=2e-9, ron=260, vol=limit, iol=0.01)
+    other = "SDA" if line == "SCL" else "SCL"
+    m = c.info["measurements"]
+    assert m[line]["vol_v"] == pytest.approx(worst, abs=0.001)
+    assert m[line]["vol_v"] > limit > m[other]["vol_v"]
+    assert not c.info["checks"]["sink"] and not c.info["checks"]["timing"]
+
+
+@pytest.mark.parametrize("line", ["SDA", "SCL"])
+def test_i2c_reports_low_interval_separately_from_pullup_transients(line):
+    c = routed_bus(line, pullup=220, ron=20, cap=15e-12, vol=0.4, iol=0.014)
+    m = c.info["measurements"][line]
+    assert m["low_pullup_a"] == pytest.approx(0.01375, abs=1e-5)
+    assert m["sink_a"] > 0.014 > m["low_pullup_a"]
+    assert not c.info["checks"]["sink"]
+    assert c.info["checks"]["data"]
+
+
+def test_i2c_clock_that_never_reaches_low_is_not_a_valid_frame(tmp_path):
+    c = run("i2c", pullup=2200, ron=1200)
+    assert c.values["V(SCL)"].min() > 3.3 * 0.3
+    assert c.values["V(SCL)"].max() > 3.3 * 0.7
+    assert not any(c.info["checks"].values())
+    assert c.info["measurements"]["decoded"] == [None, None]
+    assert "时钟" in c.info["readings"]["时钟与数据建立"]
+    assert "未通过" in c.export(tmp_path).read_text("utf-8")
+
+
+@pytest.mark.parametrize("rate,cap", [(100000, 2.2e-9), (400000, 550e-12)])
+def test_i2c_missing_first_clock_does_not_shift_subsequent_slots(rate, cap):
+    c = run("i2c", rate=rate, pullup=2200, ron=898, cap=cap)
+    assert len(c.events) == 17 and c.events[0]["slot"] == "6"
+    assert c.events[-1]["slot"] == "ACK"
+    assert c.info["measurements"]["decoded"] == [None, 0xA5]
+    assert not c.info["checks"]["data"] and not c.info["checks"]["timing"]
+
+
+def test_i2c_electrical_limits_do_not_depend_on_ack_or_payload():
+    c = run("i2c", pullup=2200, ack="no", data="FF 00 FF", address=127)
+    assert c.info["measurements"]["decoded"] == [254, 255, 0, 255]
+    assert len(c.events) == 36
+    assert c.info["checks"]["electrical"] and not c.info["checks"]["data"]
+    assert c.info["measurements"]["vol_v"] == pytest.approx(3.3 * 30 / 2230, abs=1e-5)
 
 
 def test_uart_and_spi_clock_and_modes():
