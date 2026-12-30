@@ -19,9 +19,11 @@ class Measurements(QDialog):
         self.runs = runs
         self.data = []
         self.summary = []
-        self.resize(970, 600)
+        area = self.screen().availableGeometry()
+        compact = area.height() < 640
+        self.resize(min(970, area.width() - 40), min(600, area.height() - 40))
         self.setWindowTitle("测量对照与校准")
-        l = layout(self, margin=16, spacing=12)
+        l = layout(self, margin=10 if compact else 16, spacing=6 if compact else 12)
         l.addWidget(label("按工况和测点对齐", "title"))
         l.addWidget(
             label(

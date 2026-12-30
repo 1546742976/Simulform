@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QLineEdit
 from ..board import DesignError
 from ..signals.compare import read_trace
 from .labinputs import bind, combo, field_layout, numeric, text_number
-from .style import btn, glyph, label, layout, row
+from .style import btn, dialog_form, glyph, label, row
 
 
 class TraceDialog(QDialog):
@@ -15,7 +15,6 @@ class TraceDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("参考波形对照")
         self.setMinimumWidth(465)
-        self.resize(min(550, parent.width() - 40), 510)
         self.reference = previous
         self.channel = combo({k: k + "   /   " + u for k, u in capture.units.items() if u in ("V", "A")})
         self.capture = capture
@@ -31,7 +30,7 @@ class TraceDialog(QDialog):
         self.edge.currentIndexChanged.connect(
             lambda: self.trigger.setEnabled(self.edge.currentData() != "none")
         )
-        l = layout(self, margin=18, spacing=12)
+        l, actions = dialog_form(self, min(550, parent.width() - 40), 510)
         row(l, glyph("scope", "teal", 22), label("对齐示波器导出的波形", "title"), None)
         l.addWidget(
             label(
@@ -50,12 +49,12 @@ class TraceDialog(QDialog):
         bind(grid, "门限  V 或 A", self.trigger)
         self.error = label("", "error", True)
         self.error.hide()
-        l.addWidget(self.error)
+        actions.addWidget(self.error)
         l.addStretch()
         self.remove = btn("移除对照", "trash", self.clear)
         self.remove.setEnabled(bool(previous))
         row(
-            l,
+            actions,
             self.remove,
             None,
             btn("取消", fn=self.reject),

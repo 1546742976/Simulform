@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QPushButton,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -197,6 +198,25 @@ def layout(parent=None, *, row=False, margin=0, spacing=8):
     l.setContentsMargins(*margin)
     l.setSpacing(spacing)
     return l
+
+
+def dialog_form(dialog, width, height, *, margin=18, spacing=12):
+    """Keep actions reachable when long forms exceed the available screen height."""
+    area = dialog.screen().availableGeometry()
+    available = area.height() - 40
+    dialog.resize(min(width, area.width() - 40), min(height, available))
+    if available >= height:
+        body = layout(dialog, margin=margin, spacing=spacing)
+        return body, body
+    outer = layout(dialog, margin=10, spacing=7)
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QFrame.NoFrame)
+    surface = pane()
+    body = layout(surface, margin=(2, 2, 9, 2), spacing=7)
+    scroll.setWidget(surface)
+    outer.addWidget(scroll, 1)
+    return body, outer
 
 
 def btn(text="", code="", fn=None, style="", tip="", size=16):

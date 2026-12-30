@@ -16,7 +16,7 @@ from ..signals.report import PALETTE
 from ..signals.route import route_options
 from .labinputs import combo, numeric
 from .palette import colors
-from .style import btn, divider, glyph, label, layout, row
+from .style import btn, dialog_form, divider, glyph, label, layout, row
 
 
 def suggestions(options, example):
@@ -152,14 +152,13 @@ class PairRoutes(QDialog):
         super().__init__(parent)
         self.board = b = parent.project.board
         self.setWindowTitle("选择双线通道")
-        self.setMinimumSize(632, 419)
-        self.resize(min(850, parent.width() - 35), min(525, parent.height() - 35))
+        self.setMinimumSize(632, min(419, self.screen().availableGeometry().height() - 40))
         self.options = options = route_options(b)
         self.result_routes = {}
         demo = b.source is None and b.key == "demo"
         positive, negative, note = suggestions(options, demo)
         self.rows = {}
-        root = layout(self, margin=(16, 14, 16, 12), spacing=12)
+        root, actions = dialog_form(self, min(850, parent.width() - 35), 525, margin=(16, 14, 16, 12))
         row(
             root,
             glyph("wire", "teal", 20),
@@ -170,7 +169,7 @@ class PairRoutes(QDialog):
         root.addWidget(label(note, "sub", True))
         body = layout(row=True, spacing=14)
         root.addLayout(body, 1)
-        left = layout(spacing=7)
+        left = layout(spacing=4 if root is not actions else 7)
         body.addLayout(left, 3)
         self.preview = PathPreview(b, options)
         body.addWidget(self.preview, 2)
@@ -200,6 +199,8 @@ class PairRoutes(QDialog):
         self.er.setPlaceholderText("按层叠或 4.2")
         self.er.setMaximumWidth(133)
         options_grid = QGridLayout()
+        if root is not actions:
+            options_grid.setVerticalSpacing(4)
         left.addLayout(options_grid)
         for i, (name, widget) in enumerate(
             [("回流参考", self.ref), ("截面模型", self.field), ("相对介电常数", self.er)]
@@ -210,9 +211,9 @@ class PairRoutes(QDialog):
         left.addStretch()
         self.preview.picked.connect(self.pick)
         self.note = label("", "sub", True)
-        root.addWidget(self.note)
+        actions.addWidget(self.note)
         row(
-            root,
+            actions,
             btn("移除两条走线", "trash", self.remove, "flat"),
             None,
             btn("取消", fn=self.reject),

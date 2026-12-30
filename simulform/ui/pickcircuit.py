@@ -9,14 +9,18 @@ from ..board import DesignError
 from ..signals.bridge import candidates, load_port, local_circuit, loop_experiment
 from ..signals.waves import quantity
 from .labinputs import bind, combo, field_layout, notation, numeric, text_number
-from .style import btn, fill_table, glyph, label, layout, row, table
+from .style import btn, dialog_form, fill_table, glyph, label, layout, row, table
 
 
 class SelectionDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
-        self.setMinimumSize(610, 425)
-        self.resize(min(890, parent.width() - 40), min(650, parent.height() - 40))
+        area = self.screen().availableGeometry()
+        self.setMinimumSize(610, min(425, area.height() - 40))
+        self.resize(
+            min(890, parent.width() - 40, area.width() - 40),
+            min(650, parent.height() - 40, area.height() - 40),
+        )
         self.setWindowTitle("从 PCB 提取局部电路")
         self.project = parent.project
         self.parts = candidates(self.project.board)
@@ -209,12 +213,11 @@ class RouteDialog(QDialog):
 
         self.setWindowTitle("提取 PCB 走线")
         self.setMinimumWidth(448)
-        self.resize(min(580, parent.width() - 36), 520)
         self.board = parent.project.board
         self.previous = parent.routes
         self.options = route_options(self.board)
         self.spec = None
-        l = layout(self, margin=18, spacing=13)
+        l, actions = dialog_form(self, min(580, parent.width() - 36), 520, spacing=13)
         row(l, glyph("wire", "teal", 22), label("选择信号和回流参考", "title"), None)
         l.addWidget(
             label(
@@ -235,6 +238,8 @@ class RouteDialog(QDialog):
         self.er.setPlaceholderText("沿用层叠，缺失时估算为 4.2")
         self.field = combo({"quick": "外层公式估算", "field": "二维截面求解"})
         form = field_layout(l)
+        if l is not actions:
+            form.setVerticalSpacing(4)
         bind(form, "实验通道", self.dst)
         bind(form, "PCB 网络", self.net)
         bind(form, "起点焊盘", self.start_pin)
@@ -243,14 +248,14 @@ class RouteDialog(QDialog):
         bind(form, "相对介电常数", self.er)
         bind(form, "截面模型", self.field)
         self.error = label("", "error", True)
-        l.addWidget(self.error)
+        actions.addWidget(self.error)
         self.error.hide()
         self.note = label("", "sub", True)
         l.addWidget(self.note)
         l.addStretch()
         self.clear = btn("移除此通道", "trash", self.remove)
         self.apply = btn("应用并运行", "check", self.choose, "primary")
-        row(l, self.clear, None, btn("取消", fn=self.reject), self.apply)
+        row(actions, self.clear, None, btn("取消", fn=self.reject), self.apply)
         self.net.currentIndexChanged.connect(self.pins)
         self.dst.currentIndexChanged.connect(self.channel)
         self.channel()

@@ -192,6 +192,9 @@ class Window(QMainWindow):
         self.view.tags = True
         self.status = self.editor.status
         self.result = ResultsPane()
+        if compact_height:
+            # Leave room for two full rows even with taller CJK font metrics.
+            self.result.tabs.tabBar().setStyleSheet("QTabBar::tab { padding: 6px 8px; }")
         self.docks = {"nav": self.nav, "result": self.result, "editor": self.editor}
         self.dock_state = {name: None for name in self.docks}
         self.focus_mode = False
@@ -574,9 +577,12 @@ class Window(QMainWindow):
         b = self.project.board
         d = QDialog(self)
         d.setWindowTitle("导入检查")
-        d.resize(650, 480)
+        d.resize(650, min(480, d.screen().availableGeometry().height() - 40))
         l = layout(d, margin=14)
-        l.addWidget(label(b.title, "title"))
+        name = ElidedLabel("title")
+        name.setText(b.title)
+        name.setToolTip(b.title)
+        l.addWidget(name)
         detail = QTextBrowser()
         lines = [
             str(b.source or "内置示例"),
