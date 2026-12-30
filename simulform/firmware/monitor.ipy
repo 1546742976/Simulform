@@ -1,0 +1,78 @@
+# Executed by Renode's in-process IronPython monitor. 'parameters' is numeric.
+from System import UInt32, Environment
+from Antmicro.Renode.Core import EmulationManager
+from Antmicro.Renode.Time import TimeInterval
+
+
+def mc_simulform():
+    arm, tau, low, high, connected, end, tick = parameters
+    machine = self.Machine
+    port = machine["sysbus.gpioPortA" if arm else "sysbus.gpioInputs"]
+    cpu = machine["sysbus.cpu"]
+    bus = machine["sysbus"]
+    emu = EmulationManager.Instance.CurrentEmulation
+    drive, sense, mark = (6, 0, 7) if arm else (16, 18, 17)
+    node = RCNode(tau, low, high, connected)
+    mode = [0]
+    writes = [0]
+
+    def elapsed():
+        return int(machine.LocalTimeSource.ElapsedVirtualTime.TotalNanoseconds)
+
+    def gpio_write(value, offset):
+        if offset == (0 if arm else 8):
+            mode[0] = value
+        if offset == (20 if arm else 12) or (arm and offset == 24):
+            cpu.SyncTime()
+            writes[0] += 1
+            if arm and offset == 24:
+                old = (int(node.gate) << drive) | (int(node.response) << mark)
+                val = (old | (value & 65535)) & ~(value >> 16)
+            else:
+                val = value
+            def output(k):
+                enabled = ((mode[0] >> (2*k)) & 3) == 1 if arm else mode[0] & (1 << k)
+                return bool(enabled and val & (1 << k))
+            node.drive(elapsed(), output(drive), output(mark))
+        return value
+
+    bus.SetHookBeforePeripheralWrite[UInt32](port, gpio_write, None)
+    bit = 1 << sense
+    if arm:
+        port.OnGPIO(sense, False)
+    delivered = 0
+    now = 0
+    while now < end:
+        n = min(tick, end-now)
+        emu.RunFor(TimeInterval.FromNanoseconds(n))
+        now += n
+        if elapsed() != now:
+            raise ValueError("virtual CPU stalled")
+        edge = node.sample(now)
+        if edge is None:
+            continue
+        if arm:
+            port.OnGPIO(sense, edge)
+            readback = bus.ReadDoubleWord(0x40020010)
+        else:
+            # Renode 1.17.1 SiFive_GPIO.OnGPIO ignores input-only pins.
+            # Core paused. Pulse the model's write permission around the input
+            # transition and restore the original register before resuming.
+            en = bus.ReadDoubleWord(0x10012008)
+            if (en & bit) or not (bus.ReadDoubleWord(0x10012004) & bit):
+                raise ValueError("GPIO18 must be an input")
+            bus.WriteDoubleWord(0x10012008, en | bit)
+            try:
+                port.OnGPIO(sense, edge)
+            finally:
+                bus.WriteDoubleWord(0x10012008, en)
+            readback = bus.ReadDoubleWord(0x10012000)
+            if bus.ReadDoubleWord(0x10012008) != en:
+                raise ValueError("output enable restore failed")
+        if bool(readback & bit) != edge:
+            raise ValueError("GPIO input readback failed")
+        delivered += 1
+    with open(Environment.GetEnvironmentVariable("SIMULFORM_TRACE_PATH"), "w") as f:
+        for t, kind, level in node.log:
+            f.write("%.9f %s %d\n" % (t, kind, level))
+        f.write("done %d %d %d\n" % (now, delivered, writes[0]))

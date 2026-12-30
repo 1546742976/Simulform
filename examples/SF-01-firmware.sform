@@ -1,0 +1,313 @@
+{
+  "schema": 1,
+  "design": null,
+  "board": "demo",
+  "fingerprint": "simulform:demo:1",
+  "selected": 1,
+  "cases": [
+    {
+      "name": "空载",
+      "source": {
+        "positive": [
+          "J1.1"
+        ],
+        "negative": [
+          "J1.2"
+        ],
+        "volts": 5.0
+      },
+      "loads": [
+        {
+          "name": "J2 · 主路",
+          "positive": [
+            "J2.1"
+          ],
+          "negative": [
+            "J2.2"
+          ],
+          "amps": 0.0,
+          "distribution": "bonded"
+        },
+        {
+          "name": "J3 · 支路",
+          "positive": [
+            "J3.1"
+          ],
+          "negative": [
+            "J3.2"
+          ],
+          "amps": 0.0,
+          "distribution": "bonded"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": false,
+        "mesh_mm": 0.55,
+        "temperature_c": 20.0,
+        "copper_um": [],
+        "gaps_mm": [],
+        "board_mm": null,
+        "plating_um": 20.0,
+        "rho20": 1.724e-08,
+        "tcr": 0.00393,
+        "thermal": true,
+        "thermal_mm": 1.0,
+        "h_top": 12.0,
+        "h_bottom": 8.0,
+        "k_board": 0.3,
+        "k_copper": 390.0,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [
+        {
+          "ref": "U1",
+          "watts": 0.0
+        }
+      ],
+      "probes": [
+        "J2.1",
+        "J3.1",
+        "J3.2"
+      ]
+    },
+    {
+      "name": "额定",
+      "source": {
+        "positive": [
+          "J1.1"
+        ],
+        "negative": [
+          "J1.2"
+        ],
+        "volts": 5.0
+      },
+      "loads": [
+        {
+          "name": "J2 · 主路",
+          "positive": [
+            "J2.1"
+          ],
+          "negative": [
+            "J2.2"
+          ],
+          "amps": 0.6,
+          "distribution": "bonded"
+        },
+        {
+          "name": "J3 · 支路",
+          "positive": [
+            "J3.1"
+          ],
+          "negative": [
+            "J3.2"
+          ],
+          "amps": 0.4,
+          "distribution": "bonded"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": false,
+        "mesh_mm": 0.55,
+        "temperature_c": 20.0,
+        "copper_um": [],
+        "gaps_mm": [],
+        "board_mm": null,
+        "plating_um": 20.0,
+        "rho20": 1.724e-08,
+        "tcr": 0.00393,
+        "thermal": true,
+        "thermal_mm": 1.0,
+        "h_top": 12.0,
+        "h_bottom": 8.0,
+        "k_board": 0.3,
+        "k_copper": 390.0,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [
+        {
+          "ref": "U1",
+          "watts": 0.15
+        }
+      ],
+      "probes": [
+        "J2.1",
+        "J3.1",
+        "J3.2"
+      ]
+    },
+    {
+      "name": "满载",
+      "source": {
+        "positive": [
+          "J1.1"
+        ],
+        "negative": [
+          "J1.2"
+        ],
+        "volts": 5.0
+      },
+      "loads": [
+        {
+          "name": "J2 · 主路",
+          "positive": [
+            "J2.1"
+          ],
+          "negative": [
+            "J2.2"
+          ],
+          "amps": 1.2,
+          "distribution": "bonded"
+        },
+        {
+          "name": "J3 · 支路",
+          "positive": [
+            "J3.1"
+          ],
+          "negative": [
+            "J3.2"
+          ],
+          "amps": 0.8,
+          "distribution": "bonded"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": false,
+        "mesh_mm": 0.55,
+        "temperature_c": 20.0,
+        "copper_um": [],
+        "gaps_mm": [],
+        "board_mm": null,
+        "plating_um": 20.0,
+        "rho20": 1.724e-08,
+        "tcr": 0.00393,
+        "thermal": true,
+        "thermal_mm": 1.0,
+        "h_top": 12.0,
+        "h_bottom": 8.0,
+        "k_board": 0.3,
+        "k_copper": 390.0,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [
+        {
+          "ref": "U1",
+          "watts": 0.3
+        }
+      ],
+      "probes": [
+        "J2.1",
+        "J3.1",
+        "J3.2"
+      ]
+    }
+  ],
+  "analysis": {
+    "experiments": [
+      {
+        "type": "stm32f407",
+        "config": {
+          "name": "STM32 · 100 nF 基准",
+          "params": {
+            "backend": "local",
+            "feedback": "connected",
+            "vdd": 3.3,
+            "r": 1000.0,
+            "c": 1e-07,
+            "driver": 0.0,
+            "high": 50.0,
+            "low": 30.0,
+            "duration": 0.0005,
+            "dt": 5e-07
+          }
+        }
+      },
+      {
+        "type": "stm32f407",
+        "config": {
+          "name": "STM32 · 200 nF 慢充",
+          "params": {
+            "backend": "local",
+            "feedback": "connected",
+            "vdd": 3.3,
+            "r": 1000.0,
+            "c": 2e-07,
+            "driver": 0.0,
+            "high": 50.0,
+            "low": 30.0,
+            "duration": 0.0005,
+            "dt": 5e-07
+          }
+        }
+      },
+      {
+        "type": "stm32f407",
+        "config": {
+          "name": "STM32 · 断开反馈",
+          "params": {
+            "backend": "local",
+            "feedback": "open",
+            "vdd": 3.3,
+            "r": 1000.0,
+            "c": 1e-07,
+            "driver": 0.0,
+            "high": 50.0,
+            "low": 30.0,
+            "duration": 0.0005,
+            "dt": 5e-07
+          }
+        }
+      },
+      {
+        "type": "pair",
+        "config": {
+          "name": "双芯片 · 两侧就绪再更新",
+          "params": {
+            "a": "stm32f407",
+            "b": "esp32c3",
+            "gate": "join",
+            "open": "none",
+            "vdd": 3.3,
+            "r_ab": 1000.0,
+            "c_ab": 1e-07,
+            "r_ba": 1000.0,
+            "c_ba": 9e-08,
+            "high": 50.0,
+            "low": 30.0,
+            "duration": 0.0005,
+            "dt": 5e-07
+          }
+        }
+      },
+      {
+        "type": "pair",
+        "config": {
+          "name": "双芯片 · 交叉直连故障",
+          "params": {
+            "a": "stm32f407",
+            "b": "esp32c3",
+            "gate": "direct",
+            "open": "none",
+            "vdd": 3.3,
+            "r_ab": 1000.0,
+            "c_ab": 1e-07,
+            "r_ba": 1000.0,
+            "c_ba": 9e-08,
+            "high": 50.0,
+            "low": 30.0,
+            "duration": 0.0005,
+            "dt": 5e-07
+          }
+        }
+      }
+    ]
+  }
+}

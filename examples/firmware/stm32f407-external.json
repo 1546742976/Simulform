@@ -1,0 +1,18 @@
+{
+  "type": "stm32f407",
+  "config": {
+    "name": "STM32F407 · Discovery",
+    "params": {
+      "backend": "renode",
+      "feedback": "connected",
+      "vdd": 3.3,
+      "r": 1000.0,
+      "c": 1e-07,
+      "driver": 0.0,
+      "high": 50.0,
+      "low": 30.0,
+      "duration": 0.0005,
+      "dt": 5e-07
+    }
+  }
+}
