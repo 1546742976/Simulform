@@ -1,0 +1,12 @@
+{"type":"DOCHEAD","id":""}||{"docType":"PCB","uuid":"sf-ant"}|
+{"type":"META","id":"META"}||{"title":"SF-ANT"}|
+{"type":"LAYER","id":["LAYER",1]}||{"layerType":"TOP","layerName":"Top"}|
+{"type":"LAYER","id":["LAYER",2]}||{"layerType":"BOTTOM","layerName":"Bottom"}|
+{"type":"LAYER_PHYS","id":["LAYER_PHYS",1]}||{"zIndex":1,"thickness":1.377952755906}|
+{"type":"LAYER_PHYS","id":["LAYER_PHYS",101]}||{"zIndex":2,"thickness":60,"permittivity":3.38}|
+{"type":"LAYER_PHYS","id":["LAYER_PHYS",2]}||{"zIndex":3,"thickness":1.377952755906}|
+{"type":"POLY","id":"edge"}||{"layerId":11,"path":["R",0,2362.204724409449,2362.204724409449,2362.204724409449,0],"width":1}|
+{"type":"FILL","id":"radiator"}||{"layerId":1,"netName":"RAD","path":[["R",551.181102362205,1968.503937007874,1259.842519685039,1574.803149606300,0]],"width":0}|
+{"type":"FILL","id":"reference"}||{"layerId":2,"netName":"GND","path":[["R",0,2362.204724409449,2362.204724409449,2362.204724409449,0]],"width":0}|
+{"type":"PAD","id":"P0"}||{"layerId":1,"netName":"RAD","num":"1","centerX":944.881889763780,"centerY":1181.102362204724,"defaultPad":{"padType":"ROUND","width":39.370078740157,"height":39.370078740157}}|
+{"type":"PAD","id":"P1"}||{"layerId":2,"netName":"GND","num":"2","centerX":944.881889763780,"centerY":1181.102362204724,"defaultPad":{"padType":"ROUND","width":39.370078740157,"height":39.370078740157}}|

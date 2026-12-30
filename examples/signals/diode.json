@@ -1,0 +1,35 @@
+{
+  "name": "二极管钳位",
+  "circuit": "V1 IN 0 @source\nR1 IN OUT 1k\nD1 OUT 0 DIO\n.model DIO D(IS=2n N=1.8 Rs=1 Cjo=4p)",
+  "probes": [
+    "V(IN)",
+    "V(OUT)",
+    "I(D1)"
+  ],
+  "analysis": {
+    "kind": "tran",
+    "duration": 0.005,
+    "step": 2e-06,
+    "start_hz": 1.0,
+    "end_hz": 1000000.0,
+    "per_decade": 80,
+    "temperature_c": 25.0
+  },
+  "source": {
+    "wave": "sine",
+    "low": -3.0,
+    "high": 3.0,
+    "hz": 1000.0,
+    "duty": 50.0,
+    "delay": 0,
+    "edge": 1e-09,
+    "width": 0.001,
+    "phase": 0.0,
+    "ac": 1.0,
+    "samples": []
+  },
+  "mapping": {},
+  "notes": [
+    "DIO 为演示硅二极管参数，未指定具体料号。"
+  ]
+}

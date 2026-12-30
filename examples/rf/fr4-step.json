@@ -1,0 +1,33 @@
+{
+  "type": "rfline",
+  "config": {
+    "name": "FR-4 · 两个台阶 · 宽线 TRL 参考",
+    "params": {
+      "reference": "trl",
+      "zref": 50.0,
+      "monitor": 1000000000.0,
+      "start": 100000000.0,
+      "stop": 14000000000.0,
+      "count": 279,
+      "axis": "linear",
+      "kind": "field",
+      "length_mm": 20.0,
+      "width_mm": 0.88,
+      "h_mm": 1.55,
+      "top_mm": 0.5,
+      "copper_um": 35.0,
+      "er": 4.849,
+      "impedance": 50.0,
+      "launch_mm": 2.941,
+      "loss": "both",
+      "tand": 0.0213,
+      "disp": "wide",
+      "f_ref": 1000000000.0,
+      "rough_um": 1.0,
+      "rho": 17.24,
+      "steps": "auto",
+      "via_l": 0.0,
+      "via_c": 0.0
+    }
+  }
+}

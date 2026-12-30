@@ -1,0 +1,583 @@
+{
+  "schema": 1,
+  "design": null,
+  "board": "demo",
+  "fingerprint": "simulform:demo:1",
+  "selected": 1,
+  "cases": [
+    {
+      "name": "空载",
+      "source": {
+        "positive": [
+          "J1.1"
+        ],
+        "negative": [
+          "J1.2"
+        ],
+        "volts": 5.0
+      },
+      "loads": [
+        {
+          "name": "J2 · 主路",
+          "positive": [
+            "J2.1"
+          ],
+          "negative": [
+            "J2.2"
+          ],
+          "amps": 0.0,
+          "distribution": "bonded"
+        },
+        {
+          "name": "J3 · 支路",
+          "positive": [
+            "J3.1"
+          ],
+          "negative": [
+            "J3.2"
+          ],
+          "amps": 0.0,
+          "distribution": "bonded"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": false,
+        "mesh_mm": 0.55,
+        "temperature_c": 20.0,
+        "copper_um": [],
+        "gaps_mm": [],
+        "board_mm": null,
+        "plating_um": 20.0,
+        "rho20": 1.724e-08,
+        "tcr": 0.00393,
+        "thermal": true,
+        "thermal_mm": 1.0,
+        "h_top": 12.0,
+        "h_bottom": 8.0,
+        "k_board": 0.3,
+        "k_copper": 390.0,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [
+        {
+          "ref": "U1",
+          "watts": 0.0
+        }
+      ],
+      "probes": [
+        "J2.1",
+        "J3.1",
+        "J3.2"
+      ]
+    },
+    {
+      "name": "额定",
+      "source": {
+        "positive": [
+          "J1.1"
+        ],
+        "negative": [
+          "J1.2"
+        ],
+        "volts": 5.0
+      },
+      "loads": [
+        {
+          "name": "J2 · 主路",
+          "positive": [
+            "J2.1"
+          ],
+          "negative": [
+            "J2.2"
+          ],
+          "amps": 0.6,
+          "distribution": "bonded"
+        },
+        {
+          "name": "J3 · 支路",
+          "positive": [
+            "J3.1"
+          ],
+          "negative": [
+            "J3.2"
+          ],
+          "amps": 0.4,
+          "distribution": "bonded"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": false,
+        "mesh_mm": 0.55,
+        "temperature_c": 20.0,
+        "copper_um": [],
+        "gaps_mm": [],
+        "board_mm": null,
+        "plating_um": 20.0,
+        "rho20": 1.724e-08,
+        "tcr": 0.00393,
+        "thermal": true,
+        "thermal_mm": 1.0,
+        "h_top": 12.0,
+        "h_bottom": 8.0,
+        "k_board": 0.3,
+        "k_copper": 390.0,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [
+        {
+          "ref": "U1",
+          "watts": 0.15
+        }
+      ],
+      "probes": [
+        "J2.1",
+        "J3.1",
+        "J3.2"
+      ]
+    },
+    {
+      "name": "满载",
+      "source": {
+        "positive": [
+          "J1.1"
+        ],
+        "negative": [
+          "J1.2"
+        ],
+        "volts": 5.0
+      },
+      "loads": [
+        {
+          "name": "J2 · 主路",
+          "positive": [
+            "J2.1"
+          ],
+          "negative": [
+            "J2.2"
+          ],
+          "amps": 1.2,
+          "distribution": "bonded"
+        },
+        {
+          "name": "J3 · 支路",
+          "positive": [
+            "J3.1"
+          ],
+          "negative": [
+            "J3.2"
+          ],
+          "amps": 0.8,
+          "distribution": "bonded"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": false,
+        "mesh_mm": 0.55,
+        "temperature_c": 20.0,
+        "copper_um": [],
+        "gaps_mm": [],
+        "board_mm": null,
+        "plating_um": 20.0,
+        "rho20": 1.724e-08,
+        "tcr": 0.00393,
+        "thermal": true,
+        "thermal_mm": 1.0,
+        "h_top": 12.0,
+        "h_bottom": 8.0,
+        "k_board": 0.3,
+        "k_copper": 390.0,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [
+        {
+          "ref": "U1",
+          "watts": 0.3
+        }
+      ],
+      "probes": [
+        "J2.1",
+        "J3.1",
+        "J3.2"
+      ]
+    }
+  ],
+  "analysis": {
+    "experiments": [
+      {
+        "type": "tdr",
+        "config": {
+          "name": "TDR · 50 Ω 匹配",
+          "params": {
+            "voltage": 1.0,
+            "edge": 1e-10,
+            "rs": 50.0,
+            "load": "match",
+            "rl": 100.0,
+            "z0": 50.0,
+            "er_eff": 4.0,
+            "length_mm": 150.0,
+            "rounds": 4
+          }
+        }
+      },
+      {
+        "type": "tdr",
+        "config": {
+          "name": "TDR · 开路",
+          "params": {
+            "voltage": 1.0,
+            "edge": 1e-10,
+            "rs": 50.0,
+            "load": "open",
+            "rl": 100.0,
+            "z0": 50.0,
+            "er_eff": 4.0,
+            "length_mm": 150.0,
+            "rounds": 4
+          }
+        }
+      },
+      {
+        "type": "tdr",
+        "config": {
+          "name": "TDR · 短路",
+          "params": {
+            "voltage": 1.0,
+            "edge": 1e-10,
+            "rs": 50.0,
+            "load": "short",
+            "rl": 100.0,
+            "z0": 50.0,
+            "er_eff": 4.0,
+            "length_mm": 150.0,
+            "rounds": 4
+          }
+        }
+      },
+      {
+        "type": "tdr",
+        "config": {
+          "name": "TDR · 100 Ω 端接",
+          "params": {
+            "voltage": 1.0,
+            "edge": 1e-10,
+            "rs": 50.0,
+            "load": "resistor",
+            "rl": 100.0,
+            "z0": 50.0,
+            "er_eff": 4.0,
+            "length_mm": 150.0,
+            "rounds": 4
+          }
+        }
+      },
+      {
+        "type": "xtalk",
+        "config": {
+          "name": "串扰 · 间距 0.15 mm",
+          "params": {
+            "voltage": 1.0,
+            "edge": 1e-10,
+            "limit": 0.1,
+            "termination": "fixed",
+            "rs": 50.0,
+            "rl": 50.0,
+            "geometry": "microstrip",
+            "length_mm": 60.0,
+            "width_mm": 0.18,
+            "gap_mm": 0.15,
+            "height_mm": 0.1,
+            "upper_mm": 0.1,
+            "copper_um": 18.0,
+            "er": 4.2,
+            "resolution": 18
+          }
+        }
+      },
+      {
+        "type": "xtalk",
+        "config": {
+          "name": "串扰 · 间距 0.60 mm",
+          "params": {
+            "voltage": 1.0,
+            "edge": 1e-10,
+            "limit": 0.1,
+            "termination": "fixed",
+            "rs": 50.0,
+            "rl": 50.0,
+            "geometry": "microstrip",
+            "length_mm": 60.0,
+            "width_mm": 0.18,
+            "gap_mm": 0.6,
+            "height_mm": 0.1,
+            "upper_mm": 0.1,
+            "copper_um": 18.0,
+            "er": 4.2,
+            "resolution": 18
+          }
+        }
+      },
+      {
+        "type": "skew",
+        "config": {
+          "name": "偏斜 · N 落后 60 ps",
+          "params": {
+            "voltage": 1.0,
+            "edge": 1e-10,
+            "skew": 6e-11,
+            "budget": 5e-11,
+            "termination": "fixed",
+            "rs": 50.0,
+            "rl": 50.0,
+            "geometry": "microstrip",
+            "length_mm": 60.0,
+            "width_mm": 0.18,
+            "gap_mm": 0.15,
+            "height_mm": 0.1,
+            "upper_mm": 0.1,
+            "copper_um": 18.0,
+            "er": 4.2,
+            "resolution": 18
+          }
+        }
+      },
+      {
+        "type": "eye",
+        "config": {
+          "name": "眼图 · 理想匹配线",
+          "params": {
+            "rate": 1000000000.0,
+            "pattern": "prbs7",
+            "swing": 2.0,
+            "bias": 0.0,
+            "edge": 1.5e-10,
+            "rs": 50.0,
+            "rl": 50.0,
+            "length_mm": 100.0,
+            "z0": 50.0,
+            "er_eff": 3.5,
+            "rdc": 0.0,
+            "ac_loss": 0.0,
+            "tan_d": 0.0,
+            "rj": 0.0,
+            "sj": 0.0,
+            "cycles": 5,
+            "noise": 0.0,
+            "seed": 17,
+            "samples": 48,
+            "phase": 50.0,
+            "threshold": 0.0,
+            "min_width": 0.0,
+            "min_height": 0.0,
+            "pin_order": "12",
+            "delay_override": 0.0
+          }
+        }
+      },
+      {
+        "type": "eye",
+        "config": {
+          "name": "眼图 · 正弦抖动 300 ps",
+          "params": {
+            "rate": 1000000000.0,
+            "pattern": "prbs7",
+            "swing": 2.0,
+            "bias": 0.0,
+            "edge": 1.5e-10,
+            "rs": 50.0,
+            "rl": 50.0,
+            "length_mm": 100.0,
+            "z0": 50.0,
+            "er_eff": 3.5,
+            "rdc": 0.0,
+            "ac_loss": 0.0,
+            "tan_d": 0.0,
+            "rj": 0.0,
+            "sj": 3e-10,
+            "cycles": 5,
+            "noise": 0.0,
+            "seed": 17,
+            "samples": 48,
+            "phase": 50.0,
+            "threshold": 0.0,
+            "min_width": 0.0,
+            "min_height": 0.0,
+            "pin_order": "12",
+            "delay_override": 0.0
+          }
+        }
+      },
+      {
+        "type": "eye",
+        "config": {
+          "name": "眼图 · 提前到 2% 采样",
+          "params": {
+            "rate": 1000000000.0,
+            "pattern": "prbs7",
+            "swing": 2.0,
+            "bias": 0.0,
+            "edge": 1.5e-10,
+            "rs": 50.0,
+            "rl": 50.0,
+            "length_mm": 100.0,
+            "z0": 50.0,
+            "er_eff": 3.5,
+            "rdc": 0.1,
+            "ac_loss": 2.0,
+            "tan_d": 0.015,
+            "rj": 5.0000000000000005e-12,
+            "sj": 3e-11,
+            "cycles": 5,
+            "noise": 0.0,
+            "seed": 17,
+            "samples": 48,
+            "phase": 2,
+            "threshold": 0.0,
+            "min_width": 0.0,
+            "min_height": 0.0,
+            "pin_order": "12",
+            "delay_override": 0.0
+          }
+        }
+      },
+      {
+        "type": "tdr",
+        "config": {
+          "name": "SF-01 · SDA 开路反射",
+          "params": {
+            "voltage": 1.0,
+            "edge": 1e-10,
+            "rs": 50.0,
+            "load": "open",
+            "rl": 100.0,
+            "z0": 50.0,
+            "er_eff": 4.0,
+            "length_mm": 150.0,
+            "rounds": 4
+          }
+        },
+        "routes": {
+          "LINE": {
+            "source": "U1.8",
+            "destination": "J4.4"
+          }
+        }
+      },
+      {
+        "type": "xtalk",
+        "config": {
+          "name": "SF-01 · SDA 串入 SCL",
+          "params": {
+            "voltage": 1.0,
+            "edge": 1e-10,
+            "limit": 0.1,
+            "termination": "fixed",
+            "rs": 50.0,
+            "rl": 50.0,
+            "geometry": "microstrip",
+            "length_mm": 60.0,
+            "width_mm": 0.18,
+            "gap_mm": 0.15,
+            "height_mm": 0.1,
+            "upper_mm": 0.1,
+            "copper_um": 18.0,
+            "er": 4.2,
+            "resolution": 18
+          }
+        },
+        "routes": {
+          "P": {
+            "source": "U1.8",
+            "destination": "J4.4"
+          },
+          "N": {
+            "source": "U1.7",
+            "destination": "J4.3"
+          }
+        }
+      },
+      {
+        "type": "skew",
+        "config": {
+          "name": "SF-01 · 双线时延差",
+          "params": {
+            "voltage": 1.0,
+            "edge": 1e-10,
+            "skew": 0,
+            "budget": 1e-10,
+            "termination": "fixed",
+            "rs": 50.0,
+            "rl": 50.0,
+            "geometry": "microstrip",
+            "length_mm": 60.0,
+            "width_mm": 0.18,
+            "gap_mm": 0.15,
+            "height_mm": 0.1,
+            "upper_mm": 0.1,
+            "copper_um": 18.0,
+            "er": 4.2,
+            "resolution": 18
+          }
+        },
+        "routes": {
+          "P": {
+            "source": "U1.8",
+            "destination": "J4.4"
+          },
+          "N": {
+            "source": "U1.7",
+            "destination": "J4.3"
+          }
+        }
+      },
+      {
+        "type": "eye",
+        "config": {
+          "name": "SF-01 · SDA 施加 1 Gb/s",
+          "params": {
+            "rate": 1000000000.0,
+            "pattern": "prbs7",
+            "swing": 2.0,
+            "bias": 0.0,
+            "edge": 1.5e-10,
+            "rs": 50.0,
+            "rl": 50.0,
+            "length_mm": 100.0,
+            "z0": 50.0,
+            "er_eff": 3.5,
+            "rdc": 0.1,
+            "ac_loss": 2.0,
+            "tan_d": 0.015,
+            "rj": 5.0000000000000005e-12,
+            "sj": 3e-11,
+            "cycles": 5,
+            "noise": 0.0,
+            "seed": 17,
+            "samples": 48,
+            "phase": 50.0,
+            "threshold": 0.0,
+            "min_width": 0.0,
+            "min_height": 0.0,
+            "pin_order": "12",
+            "delay_override": 0.0
+          }
+        },
+        "routes": {
+          "LINE": {
+            "source": "U1.8",
+            "destination": "J4.4"
+          }
+        }
+      }
+    ]
+  }
+}

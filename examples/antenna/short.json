@@ -1,0 +1,18 @@
+{
+  "type": "dipole",
+  "config": {
+    "name": "振子天线 · 短振子与半波",
+    "params": {
+      "hz": 1000000000.0,
+      "element": "short",
+      "length": 150.0,
+      "radius": 0.1,
+      "loss": 0.0,
+      "span": 20.0,
+      "z0": 50.0,
+      "match_db": 10.0,
+      "metric": "gain",
+      "angles": "360"
+    }
+  }
+}

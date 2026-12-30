@@ -1,0 +1,28 @@
+{
+  "type": "can",
+  "config": {
+    "name": "CAN · 经典标准帧",
+    "params": {
+      "id": 291,
+      "data": "A5 3C",
+      "rate": 500000.0,
+      "rxrate": 500000.0,
+      "ack": "yes",
+      "sample": 80.0,
+      "dominant": 0.9,
+      "recessive": 0.5,
+      "length": 10.0,
+      "z0": 120.0,
+      "velocity": 200000000.0,
+      "wire": 0.1,
+      "near": 120.0,
+      "far": 120.0,
+      "cap": 4e-11,
+      "voltage": 3.0,
+      "rs": 30.0,
+      "edge": 1e-08,
+      "precision": "cable",
+      "steps": 120
+    }
+  }
+}

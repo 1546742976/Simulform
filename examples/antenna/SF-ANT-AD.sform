@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "design": "SF-ANT.PcbDoc",
+  "board": "pcb",
+  "fingerprint": "3503a9f03b5b97181fb5e53b480f427fa15f31ede41ecb94bbcbbf3df5a6e4da",
+  "selected": 0,
+  "cases": [
+    {
+      "name": "贴片 · 天线端口",
+      "source": {
+        "positive": [],
+        "negative": [],
+        "volts": 5.0
+      },
+      "loads": [
+        {
+          "name": "负载 1",
+          "positive": [],
+          "negative": [],
+          "amps": 0.0,
+          "distribution": "bonded"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": false,
+        "mesh_mm": 0.45,
+        "temperature_c": 20.0,
+        "copper_um": [],
+        "gaps_mm": [],
+        "board_mm": null,
+        "plating_um": null,
+        "rho20": null,
+        "tcr": null,
+        "thermal": false,
+        "thermal_mm": 1.0,
+        "h_top": null,
+        "h_bottom": null,
+        "k_board": null,
+        "k_copper": null,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [],
+      "probes": []
+    }
+  ],
+  "analysis": {
+    "experiments": [
+      {
+        "type": "patch",
+        "config": {
+          "name": "板上贴片 · 最低反射",
+          "params": {
+            "solver": "analytic",
+            "geometry": "board",
+            "pad": "P0",
+            "reference": "GND",
+            "length": 32.0,
+            "width": 40.0,
+            "feed": -6.0,
+            "board_x": 60.0,
+            "board_y": 60.0,
+            "height": 1.524,
+            "er": 3.38,
+            "tan_delta": 0.001,
+            "ref_freq": 2450000000.0,
+            "start": 1000000000.0,
+            "stop": 3000000000.0,
+            "points": 401,
+            "observe": "best",
+            "hz": 2450000000.0,
+            "z0": 50.0,
+            "match_db": 10.0,
+            "metric": "gain",
+            "angles": "360",
+            "mesh": 20,
+            "layers": 4,
+            "boundary": "MUR",
+            "decay": 60
+          }
+        }
+      },
+      {
+        "type": "patch",
+        "config": {
+          "name": "板上贴片 · 2.45 GHz",
+          "params": {
+            "solver": "analytic",
+            "geometry": "board",
+            "pad": "P0",
+            "reference": "GND",
+            "length": 32.0,
+            "width": 40.0,
+            "feed": -6.0,
+            "board_x": 60.0,
+            "board_y": 60.0,
+            "height": 1.524,
+            "er": 3.38,
+            "tan_delta": 0.001,
+            "ref_freq": 2450000000.0,
+            "start": 1000000000.0,
+            "stop": 3000000000.0,
+            "points": 401,
+            "observe": "fixed",
+            "hz": 2450000000.0,
+            "z0": 50.0,
+            "match_db": 10.0,
+            "metric": "realized",
+            "angles": "360",
+            "mesh": 20,
+            "layers": 4,
+            "boundary": "MUR",
+            "decay": 60
+          }
+        }
+      }
+    ]
+  }
+}

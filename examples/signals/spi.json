@@ -1,0 +1,21 @@
+{
+  "type": "spi",
+  "config": {
+    "name": "SPI · 时钟与数据",
+    "params": {
+      "data": "A5 3C",
+      "rate": 5000000.0,
+      "mode": "0",
+      "receive_mode": "0",
+      "skew": 0.0,
+      "setup": 8e-09,
+      "hold": 5e-09,
+      "vdd": 3.3,
+      "edge": 2e-09,
+      "rs": 50.0,
+      "cap": 1e-10,
+      "clock_cap": 6e-11,
+      "steps": 160
+    }
+  }
+}

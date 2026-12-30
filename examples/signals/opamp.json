@@ -1,0 +1,36 @@
+{
+  "name": "运放与传感器",
+  "circuit": "V1 SENSOR 0 @source\nR1 SENSOR FILTER 1k\nC1 FILTER 0 100n\nE1 AMP 0 FILTER FB 100000\nR2 AMP FB 10k\nR3 FB 0 10k\nR4 AMP OUT 47\nC2 OUT 0 20p",
+  "probes": [
+    "V(SENSOR)",
+    "V(FILTER)",
+    "V(OUT)",
+    "I(R4)"
+  ],
+  "analysis": {
+    "kind": "tran",
+    "duration": 0.005,
+    "step": 2e-06,
+    "start_hz": 1.0,
+    "end_hz": 1000000.0,
+    "per_decade": 80,
+    "temperature_c": 25.0
+  },
+  "source": {
+    "wave": "sine",
+    "low": 0.3,
+    "high": 1.5,
+    "hz": 1000,
+    "duty": 50.0,
+    "delay": 0,
+    "edge": 1e-09,
+    "width": 0.001,
+    "phase": 0.0,
+    "ac": 1.0,
+    "samples": []
+  },
+  "mapping": {},
+  "notes": [
+    "理想受控电压源模拟开环增益 100000。未建模饱和、输入偏置或压摆率。"
+  ]
+}

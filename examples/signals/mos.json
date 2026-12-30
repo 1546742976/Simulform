@@ -1,0 +1,36 @@
+{
+  "name": "MOS 管开关",
+  "circuit": "V1 PWM 0 @source\nV2 VDD 0 12\nRG PWM G 47\nCG G 0 1n\nRL VDD D 10\nM1 D G 0 0 NCH W=1m L=1u\n.model NCH NMOS(level=1 Vto=2 kp=10m lambda=0.01)",
+  "probes": [
+    "V(PWM)",
+    "V(G)",
+    "V(D)",
+    "I(M1)"
+  ],
+  "analysis": {
+    "kind": "tran",
+    "duration": 0.0002,
+    "step": 5e-08,
+    "start_hz": 1.0,
+    "end_hz": 1000000.0,
+    "per_decade": 80,
+    "temperature_c": 25.0
+  },
+  "source": {
+    "wave": "square",
+    "low": 0.0,
+    "high": 5,
+    "hz": 20000,
+    "duty": 35.0,
+    "delay": 1e-06,
+    "edge": 5e-09,
+    "width": 0.001,
+    "phase": 0.0,
+    "ac": 1.0,
+    "samples": []
+  },
+  "mapping": {},
+  "notes": [
+    "一级 MOS 模型与集中门电容。请以实际模型复核开关损耗。"
+  ]
+}

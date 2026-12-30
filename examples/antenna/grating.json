@@ -1,0 +1,22 @@
+{
+  "type": "array",
+  "config": {
+    "name": "线阵 · 扫描与栅瓣",
+    "params": {
+      "count": 8,
+      "spacing": 1.0,
+      "scan": 30.0,
+      "taper": "uniform",
+      "hz": 1000000000.0,
+      "element": "half",
+      "length": 150.0,
+      "radius": 0.1,
+      "loss": 0.0,
+      "span": 20.0,
+      "z0": 50.0,
+      "match_db": 10.0,
+      "metric": "gain",
+      "angles": "360"
+    }
+  }
+}

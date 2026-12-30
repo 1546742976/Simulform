@@ -1,0 +1,16 @@
+{
+  "type": "uart",
+  "config": {
+    "name": "UART · 串口",
+    "params": {
+      "data": "A5 3C",
+      "rate": 115200.0,
+      "rxrate": 115200.0,
+      "vdd": 3.3,
+      "edge": 2e-09,
+      "rs": 50.0,
+      "cap": 1e-10,
+      "steps": 160
+    }
+  }
+}

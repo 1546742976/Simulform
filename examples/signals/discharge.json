@@ -1,0 +1,33 @@
+{
+  "name": "RC 放电",
+  "circuit": "V1 IN 0 @source\nR1 IN OUT 1k\nC1 OUT 0 1u",
+  "probes": [
+    "V(IN)",
+    "V(OUT)",
+    "I(R1)"
+  ],
+  "analysis": {
+    "kind": "tran",
+    "duration": 0.005,
+    "step": 2e-06,
+    "start_hz": 1.0,
+    "end_hz": 1000000.0,
+    "per_decade": 80,
+    "temperature_c": 25.0
+  },
+  "source": {
+    "wave": "step",
+    "low": 3.3,
+    "high": 0.0,
+    "hz": 1000.0,
+    "duty": 50.0,
+    "delay": 1e-06,
+    "edge": 1e-09,
+    "width": 0.001,
+    "phase": 0.0,
+    "ac": 1.0,
+    "samples": []
+  },
+  "mapping": {},
+  "notes": []
+}

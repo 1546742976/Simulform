@@ -1,0 +1,23 @@
+{
+  "type": "adc",
+  "config": {
+    "name": "传感器 · 运放与 ADC",
+    "params": {
+      "signal": 1000.0,
+      "amplitude": 0.6,
+      "bias": 0.825,
+      "rs": 1000.0,
+      "cf": 1e-09,
+      "gain": 2.0,
+      "rd": 220.0,
+      "fs": 50000.0,
+      "acq": 5e-07,
+      "ron": 200.0,
+      "ch": 2e-11,
+      "bits": 12,
+      "vref": 3.3,
+      "count": 100,
+      "steps": 80
+    }
+  }
+}

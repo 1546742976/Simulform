@@ -1,0 +1,18 @@
+{
+  "type": "i2c",
+  "config": {
+    "name": "I²C · 开漏与上拉",
+    "params": {
+      "address": 80,
+      "data": "A5",
+      "rate": 400000.0,
+      "ack": "yes",
+      "vdd": 3.3,
+      "pullup": 4700.0,
+      "cap": 1e-10,
+      "ron": 30.0,
+      "vol": 0.4,
+      "iol": 0.003
+    }
+  }
+}

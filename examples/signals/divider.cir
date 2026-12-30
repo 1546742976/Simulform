@@ -1,0 +1,7 @@
+* Simulform divider
+V1 in 0 DC 5
+R1 in out 1k
+R2 out 0 1k
+.save V(in) V(out) I(R1) I(V1)
+.op
+.end
