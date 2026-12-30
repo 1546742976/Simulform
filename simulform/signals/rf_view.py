@@ -38,9 +38,8 @@ def vswr_text(gamma):
 
 def _delay(freq, s, flight=0.0):
     """Group delay on irregular frequency grids. Do not differentiate through a null."""
-    # A calculated line has a known nominal time of flight. Remove its
-    # linear phase before unwrapping, then restore the analytic derivative.
-    # No delay is assumed for a measured network.
+    # Unwrap without the known linear phase, then restore its derivative.
+    # On measured data only an explicit reference-plane shift is known.
     if flight:
         s = s * np.exp(2j * np.pi * flight * freq)
     out = np.full(freq.shape, np.nan)
@@ -78,7 +77,7 @@ def rf_points(capture):
         transfer = capture.values[key]
         points.update(
             insertion_loss_db=_loss(transfer),
-            group_delay_s=_delay(capture.x, transfer, cfg.get("flight_s", 0.0)),
+            group_delay_s=_delay(capture.x, transfer, cfg.get("phase_delay_s", {}).get(key, 0.0)),
         )
     return points
 
@@ -148,7 +147,9 @@ def _reftext(z):
     return " / ".join(f"{val:.6g}" for val in z) + " Ω"
 
 
-def network_capture(net, *, engine, monitor=0.0, p=0, q=None, cancel=None, forward=False, flight=0.0):
+def network_capture(
+    net, *, engine, monitor=0.0, p=0, q=None, cancel=None, forward=False, flight=0.0, reference_plane=None
+):
     """Retain the complete network, default the graph to the selected port pair."""
     check_abort(cancel)
     if not 0 <= p < net.nports or (q is not None and (not 0 <= q < net.nports or q == p)):
@@ -187,9 +188,27 @@ def network_capture(net, *, engine, monitor=0.0, p=0, q=None, cancel=None, forwa
     )
     if flight and len(x) > 1 and np.max(np.diff(x)) * flight >= 0.45:
         info["rf"]["flight_s"] = float(flight)
+        info["rf"]["phase_delay_s"] = dict.fromkeys(("S12", "S21"), float(flight))
         notes.append(
             "扫频间距相对线长过大。求群延时时先移除已知走线的准静态传播相位，再对剩余相位求导并加回传播延迟。"
             "反射、色散和过孔仍可能混叠，请加密频点复核。"
+        )
+    if reference_plane is not None:
+        # Sij includes BOTH one-way shifts. For Sii the same port occurs
+        # twice. Positive de-embedding advances the phase, reducing delay.
+        removed_s, original = reference_plane
+        delays, anchors = {}, {}
+        for a, row in enumerate(labels):
+            for b, label in enumerate(row):
+                if removed_s[a, b]:
+                    delays[label] = -float(removed_s[a, b])
+                    # At ±π a tiny rotation error can move the first point
+                    # to the opposite branch and shift the whole trace 360°.
+                    anchors[label] = float(np.angle(original[start, a, b]))
+        info["rf"].update(phase_delay_s=delays, phase_anchor_rad=anchors)
+        notes.append(
+            "相位和群延时按原采样展开后叠加指定的参考面移动，保留已知的整周变化。"
+            "原始测量中欠采样的整周仍无法推断。"
         )
     if net.name:
         info["file"] = dict(name=net.name, sha256=net.sha256)
@@ -244,8 +263,8 @@ def network_capture(net, *, engine, monitor=0.0, p=0, q=None, cancel=None, forwa
         )
         readings[transfer + " · 群延时"] = eng(measures["group_delay_s"], "s")
         reliable = np.abs(a) > 1e-8
-        if "flight_s" in info["rf"]:
-            a = a * np.exp(2j * np.pi * flight * x)
+        if known_delay := info["rf"].get("phase_delay_s", {}).get(transfer):
+            a = a * np.exp(2j * np.pi * known_delay * x)
         if np.any((np.abs(np.angle(a[1:] * np.conj(a[:-1]))) > 0.9 * np.pi) & reliable[1:] & reliable[:-1]):
             notes.append("有相邻采样点的相位差接近半圈。请缩小扫频间隔，避免群延时混叠。")
         notes.append(

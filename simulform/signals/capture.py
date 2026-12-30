@@ -150,17 +150,21 @@ class Capture:
     def phase_degrees(self, name):
         """Unwrap before plotting, cursor interpolation and sweep alignment.
 
-        A known time of flight also disambiguates whole turns on sparse
-        simulated transmission-line sweeps. Raw samples and CSV angles stay
-        in their original representation.
+        Preserve whole turns of an explicitly moved reference plane or
+        a known simulated line delay. Raw samples and CSV angles stay in
+        their original representation.
         """
         signal = self.values[name]
         rf = self.info.get("rf", {})
-        flight = rf.get("flight_s", 0.0)
-        if flight and name in ("S12", "S21"):
+        flight = rf.get("phase_delay_s", {}).get(name, 0.0)
+        if not np.any(signal):
+            # A zero channel has no phase. Avoid ±180° signed-zero artifacts.
+            return np.zeros_like(self.x)
+        if flight:
             linear = 2 * np.pi * flight * self.x
-            residual = np.unwrap(np.angle(signal * np.exp(1j * linear)))
-            return np.rad2deg(residual - linear)
+            residual = np.angle(signal * np.exp(1j * linear))
+            residual[0] = rf.get("phase_anchor_rad", {}).get(name, residual[0])
+            return np.rad2deg(np.unwrap(residual) - linear)
         return np.rad2deg(np.unwrap(np.angle(signal)))
 
     def channels(self):

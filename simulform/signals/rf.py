@@ -64,11 +64,12 @@ def run_file(v, project, cancel):
     q = v["out_port"] - 1 if v["out_port"] else next((k for k in range(net.nports) if k != p), None)
     if p >= net.nports or (q is not None and (q >= net.nports or q == p)):
         raise DesignError("输入和输出编号须在文件的端口数内并且不能相同")
+    reference_plane = None
     if v["delay_in"] or v["delay_out"]:
+        original = net.s
         if forward:
-            vals = net.s * np.exp(
-                (2j * np.pi * (v["delay_in"] + v["delay_out"])) * net.frequency[:, None, None]
-            )
+            removed_s = np.array([[v["delay_in"] + v["delay_out"]]])
+            vals = net.s * np.exp(2j * np.pi * net.frequency[:, None, None] * removed_s)
             net = replace(net, s=vals)
         else:
             delay = np.zeros(net.nports)
@@ -78,6 +79,8 @@ def run_file(v, project, cancel):
             elif v["delay_out"]:
                 raise DesignError("一端口反射只需设置输入参考面延时")
             net = net.deembed(delay)
+            removed_s = delay[:, None] + delay[None, :]
+        reference_plane = (removed_s, original)
     c = network_capture(
         net,
         p=p,
@@ -85,6 +88,7 @@ def run_file(v, project, cancel):
         monitor=v["monitor"],
         cancel=cancel,
         forward=forward,
+        reference_plane=reference_plane,
         engine="Simulform · Touchstone" if attached else "Simulform · 三阶低通",
     )
     notes = c.info["warnings"]

@@ -343,6 +343,70 @@ def test_sweep_uses_only_selected_ports_and_applies_deembedding_once():
     assert [m["insertion_loss_db"] for m in values] == pytest.approx([values[0]["insertion_loss_db"]] * 3)
 
 
+def test_stored_touchstone_reference_plane_keeps_known_turns_and_raw_angles(tmp_path):
+    import base64
+
+    from simulform.signals.sweep_results import overlay
+
+    # S21 has 100 ps native delay, S12 has none. A 1 ns shift is a full
+    # turn between samples. No individual complex sample can reveal it.
+    path = tmp_path / "外部 通道.S2P"
+    raw = ("# GHz S MA R 50\n" + "".join(f"{i} .1 0 .7 {-36 * i} .3 0 .2 0\n" for i in range(4))).encode()
+    path.write_bytes(raw)
+    design = Project.create()
+    design.analysis["experiments"] = [recipe(path)]
+    saved = tmp_path / "移到新目录" / "测试.sform"
+    design.save(saved)
+    assert path.read_bytes() == raw
+    path.unlink()
+    reopened = Project.load(saved)
+    data = reopened.analysis["experiments"][0]
+    assert base64.b64decode(data["network"]["data"]) == raw
+    cases = run_cases(parameters(data)["delay_in"].vary(data, "0,-1ns,1ns"), reopened)
+    for case in cases:
+        assert not case.error
+        c = case.capture
+        expected = 100e-12 - case.value
+        np.testing.assert_allclose(rf_points(c)["group_delay_s"], expected, atol=1e-21)
+        assert c.info["measurements"]["group_delay_s"] == pytest.approx(expected, abs=1e-21)
+        np.testing.assert_allclose(c.phase_degrees("S21"), -360 * c.x * expected, atol=1e-10)
+        np.testing.assert_allclose(c.phase_degrees("S12"), 360 * c.x * case.value, atol=1e-10)
+        np.testing.assert_allclose(c.phase_degrees("S11"), 720 * c.x * case.value, atol=1e-10)
+        np.testing.assert_allclose(c.phase_degrees("S22"), 0, atol=1e-10)
+        np.testing.assert_allclose(from_capture(c).s[0], [[0.1, 0.3], [0.7, 0.2]])
+    for case, (y, unit) in zip(cases, overlay(cases, "S21 相位").lines.values(), strict=True):
+        assert unit == "°"
+        np.testing.assert_array_equal(y, case.capture.phase_degrees("S21"))
+    assert data == design.analysis["experiments"][0]
+    reopened.analysis["experiments"][0] = cases[1].data
+    reopened.save(saved)
+    edited = Project.load(saved)
+    again = run_lab(edited.analysis["experiments"][0], edited)
+    np.testing.assert_allclose(again.phase_degrees("S21"), [-396, -792, -1188], atol=1e-10)
+    again.export(tmp_path / "result")
+    with (tmp_path / "result" / "waveforms.csv").open(encoding="utf-8-sig") as f:
+        raw_angles = [float(row["S21 deg"]) for row in csv.DictReader(f)]
+    np.testing.assert_allclose(raw_angles, [-36, -72, -108], atol=1e-10)
+
+
+def test_forward_only_file_adds_both_reference_shifts_once(tmp_path):
+    path = tmp_path / "S12.s1p"
+    path.write_text("# GHz S RI R 50\n1 .5 0\n2 .5 0\n3 .5 0")
+    c = simulate("touchstone", attach_network(path), delay_in=0.25e-9, delay_out=0.75e-9)
+    np.testing.assert_allclose(c.phase_degrees("S12"), [360, 720, 1080], atol=1e-10)
+    np.testing.assert_allclose(rf_points(c)["group_delay_s"], -1e-9, atol=1e-21)
+    assert "smith" not in c.info
+
+
+def test_deembedding_preserves_initial_phase_branch_and_does_not_rotate_zero(tmp_path):
+    path = tmp_path / "phase.s2p"
+    path.write_text("# GHz S RI R 50\n" + "".join(f"{f} 0 0 -.5 0 0 0 0 0\n" for f in range(4)))
+    c = simulate("touchstone", attach_network(path), delay_in=125e-12, delay_out=175e-12)
+    np.testing.assert_allclose(c.phase_degrees("S21"), [288, 396, 504], atol=1e-10)
+    np.testing.assert_array_equal(c.phase_degrees("S12"), [0, 0, 0])
+    np.testing.assert_array_equal(c.phase_degrees("S11"), [0, 0, 0])
+
+
 def test_cancellation_before_compute():
     for key in MODELS:
         with pytest.raises(DesignError, match="取消"):
