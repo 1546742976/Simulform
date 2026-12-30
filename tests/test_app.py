@@ -303,6 +303,29 @@ def test_signal_form_and_board_selection(app):
     w.close()
 
 
+def test_failed_check_details_reset_after_a_passing_run(app):
+    from simulform.signals.lab import recipe
+    from simulform.ui.lab import SignalLab
+
+    owner = Window(False)
+    lab = SignalLab(owner, "xtalk", False)
+    lab.show()
+    app.processEvents()
+    assert wait_for(lab.completed, lab.start) == (True,)
+    assert lab.status.text() == "1 项检查未通过"
+    assert lab.details.isVisible() and "远端串扰 FEXT" in lab.hint.toolTip()
+    assert "远端串扰 FEXT" in lab.results.note.toPlainText()
+    data = recipe("xtalk")
+    data["config"]["params"]["limit"] = 0.2
+    lab.install(data)
+    assert wait_for(lab.completed, lab.start) == (True,)
+    assert lab.status.text() == "已完成" and not lab.details.isVisible()
+    assert "远端串扰" not in lab.hint.toolTip()
+    assert "未通过的检查" not in lab.results.note.toPlainText()
+    lab.close()
+    owner.close()
+
+
 def test_load_dialog_shows_incremental_impedance_and_voltage(app):
     from simulform.ui.lab import SignalLab
     from simulform.ui.pickcircuit import LoadDialog

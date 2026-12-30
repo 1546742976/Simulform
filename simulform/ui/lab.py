@@ -25,6 +25,7 @@ from ..signals.bridge import validate_mapping
 from ..signals.circuit import Experiment, compile_net
 from ..signals.examples import EXAMPLES
 from ..signals.lab import MODELS, recipe, run_lab
+from ..signals.report import failed_checks
 from ..signals.route import TARGETS
 from .labinputs import CircuitInputs, ModelInputs
 from .library import CIRCUITS, pick
@@ -419,21 +420,22 @@ class SignalLab(QDialog):
             self.png_action.setEnabled(True)
             self.network_action.setEnabled(bool(c.info.get("touchstone") or c.info.get("port")))
             self.engine.setText(str(c.info["engine"])[:80])
-            self.status_text(
-                f"{c.info['title']}    ·    {len(c.x):,} 个采样点    ·    "
-                + (
-                    "含模型说明，请查阅"
-                    if c.info.get("warnings")
-                    else "可拖动游标查看读数"
-                    if len(c.x) > 1
-                    else "电源向外供电时电流为负"
-                ),
-                "已完成",
-                "ok",
-            )
-            if any(v is False for v in c.info.get("checks", {}).values()):
+            failures = failed_checks(c.info)
+            if failures:
+                self.status_text("、".join(failures), f"{len(failures)} 项检查未通过", "warn")
+                self.details.show()
+            else:
                 self.status_text(
-                    f"{c.info['title']}    ·    请查看专项检查中的未通过项", "计算完成，有异常", "warn"
+                    f"{c.info['title']}    ·    {len(c.x):,} 个采样点    ·    "
+                    + (
+                        "含模型说明，请查阅"
+                        if c.info.get("warnings")
+                        else "可拖动游标查看读数"
+                        if len(c.x) > 1
+                        else "电源向外供电时电流为负"
+                    ),
+                    "已完成",
+                    "ok",
                 )
             ok = True
         self.completed.emit(ok)

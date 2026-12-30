@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..signals.charts import modes
-from ..signals.report import LABELS, PALETTE, engineering
+from ..signals.report import LABELS, PALETTE, engineering, failed_checks
 from .chartview import ChartView
 from .palette import colors
 from .scope import Scope
@@ -440,6 +440,8 @@ class WavePane(QWidget):
             )
         self.tabs.setCurrentIndex(2 if c.info.get("readings") else 0)
         notes = [str(c.info.get("engine", "")) + "    ·    " + format(len(c.x), ",") + " 个采样点"]
+        if failures := failed_checks(c.info):
+            notes.append("未通过的检查\n" + "\n".join(failures))
         if c.info.get("current_reference"):
             notes.append(str(c.info["current_reference"]))
         notes.extend(map(str, c.info.get("warnings", [])))
