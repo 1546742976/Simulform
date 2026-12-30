@@ -28,7 +28,7 @@ class Pins(QDialog):
         super().__init__(parent)
         self.setWindowTitle(name + " · 选择焊盘")
         self.board = board
-        self.resize(500, 560)
+        self.resize(500, min(560, self.screen().availableGeometry().height() - 40))
         self.selected = {board.pad(i).ident for i in current}
         l = layout(self, margin=16, spacing=10)
         l.addWidget(label(name, "title"))
@@ -136,9 +136,11 @@ class Options(QDialog):
         self.b = board
         self.case = Scenario.from_dict(scenario.data())
         cfg = self.case.settings
-        self.resize(690, 590)
+        height = min(590, self.screen().availableGeometry().height() - 40)
+        self.resize(690, height)
+        compact = height < 480
         self.setWindowTitle("工况参数 · " + self.case.name)
-        l = layout(self, margin=14)
+        l = layout(self, margin=8 if compact else 14)
         tabs = QTabWidget()
         self.tabs = tabs
         l.addWidget(tabs, 1)
@@ -146,14 +148,14 @@ class Options(QDialog):
         def page(title):
             w = pane()
             tabs.addTab(w, title)
-            return layout(w, margin=15, spacing=10)
+            return layout(w, margin=8 if compact else 15, spacing=6 if compact else 10)
 
         self.inputs = {}
 
         def inputs(layout_, entries):
             grid = QGridLayout()
             grid.setHorizontalSpacing(10)
-            grid.setVerticalSpacing(8)
+            grid.setVerticalSpacing(5 if compact else 8)
             for i, (key, title, example) in enumerate(entries):
                 pos = i // 2
                 col = i % 2 * 2

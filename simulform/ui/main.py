@@ -89,7 +89,9 @@ class Window(QMainWindow):
         self.setWindowTitle("Simulform")
         area = self.screen().availableGeometry()
         self.resize(min(1480, area.width() - 30), min(920, area.height() - 70))
-        self.setMinimumSize(760, 560)
+        # Reserve space for the title bar on scaled, low-height displays.
+        self.setMinimumSize(760, min(560, max(400, area.height() - 40)))
+        compact_height = self.minimumHeight() < 560
         self.setAcceptDrops(True)
         self.project = None
         self.runs = {}
@@ -185,6 +187,8 @@ class Window(QMainWindow):
         self.nav = Navigator()
         self.editor = Editor()
         self.view = Canvas()
+        if compact_height:
+            self.view.setMinimumHeight(120)
         self.view.tags = True
         self.status = self.editor.status
         self.result = ResultsPane()
@@ -206,7 +210,7 @@ class Window(QMainWindow):
         center.addWidget(self.result)
         center.setStretchFactor(0, 1)
         center.setStretchFactor(1, 0)
-        center.setSizes([590, 185])
+        center.setSizes([590, self.result.minimumHeight() if compact_height else 185])
         split.addWidget(self.editor)
         split.setStretchFactor(1, 1)
         split.setSizes([218, 948, 326])
