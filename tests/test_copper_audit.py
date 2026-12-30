@@ -178,7 +178,10 @@ def test_nfc_overlapping_coil_nets_do_not_invalidate_independent_vdd_loop():
 
     with pytest.raises(DesignError, match=r"L1 Net\*_1 与 Net\*_0 铜面重叠"):
         simulate(b, circuit("IC1.8", "*.1"))
-    assert simulate(b, circuit("IC1.7", "C2.2")).loads[0].drop_v == pytest.approx(0.015886, abs=2e-6)
+    # KiPI at the same 0.15 mm step, 100 mA and the default copper resistivity.
+    result = simulate(b, circuit("IC1.7", "C2.2"))
+    assert result.loads[0].drop_v == pytest.approx(0.0158904138, abs=2e-6)
+    assert result.electrical.kcl_error_a < 1e-8
 
 
 @pytest.mark.parametrize("precise", [False, True])

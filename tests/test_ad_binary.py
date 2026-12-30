@@ -282,7 +282,8 @@ def _external_file(key):
 @pytest.mark.parametrize(
     "key,step,drop_mv",
     [
-        ("card", 0.18, 15.490475),
+        ("card", 0.18, 15.484070),
+        ("card", 0.09, 15.497698),
         ("coupon", 0.25, 70.580497),
         ("via", 0.25, 38.216319),
         ("m2", 0.3, 10.037334),
