@@ -136,6 +136,14 @@ def i2c(v, project, cancel):
     timing_ok = bool(
         low and high and low >= low_min and high >= high_min and setup and min(setup) >= su_min
     )
+    timing_details = [mark(timing_ok)]
+    for name, actual, minimum in (
+        ("SCL 高", high, high_min),
+        ("SCL 低", low, low_min),
+        ("数据建立", min(setup, default=None), su_min),
+    ):
+        if actual is None or actual < minimum:
+            timing_details.append(f"{name} {eng(actual, 's')}（下限 {eng(minimum, 's')}）")
     electric = bool(passed and drive_ok and timing_ok and fall is not None and fall <= 300e-9)
     c.info.update(
         checks={
@@ -159,6 +167,7 @@ def i2c(v, project, cancel):
         readings={
             "报文与应答": mark(ok),
             "电气与时序": mark(electric),
+            "时钟与数据建立": "    ".join(timing_details),
             "接收地址 / 方向": f"0x{octets[0] >> 1:02X} / " + ("读" if octets[0] & 1 else "写")
             if octets and octets[0] is not None
             else "未识别",

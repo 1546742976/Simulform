@@ -15,6 +15,7 @@ from scipy.fft import next_fast_len
 
 from ..board import DesignError
 from .capture import Capture, crossings
+from .edges import mark
 from .report import engineering as eng
 from .schema import Field, Model, check_abort, choice, integer
 from .si_channel import channel_data, series_terms
@@ -176,12 +177,14 @@ def run_pair(v, project, cancel, *, differential):
         )
         readings.update(
             {
-                "接收偏斜 N − P": eng(measured, "s"),
+                "接收偏斜 N − P": eng(measured, "s") + "    " + mark(checks["skew"]),
                 "发射偏斜 / 接收预算": eng(skew, "s") + "  /  " + eng(v["budget"], "s"),
                 "P 上升 / N 下降至 50%": eng(tp50, "s") + "  /  " + eng(tn50, "s"),
                 "差模过零时刻": eng(cross, "s"),
                 "共模变化峰值": eng(peak, "V"),
-                "P / N / 差模过门限次数": f"{len(p)}  /  {len(q)}  /  {len(z)}",
+                "P / N / 差模过门限次数": (
+                    f"{len(p)}  /  {len(q)}  /  {len(z)}    " + mark(checks["single_transition"])
+                ),
             }
         )
         values = {
@@ -219,8 +222,8 @@ def run_pair(v, project, cancel, *, differential):
         checks["fext"] = fext_peak <= v["limit"]
         readings.update(
             {
-                "近端串扰 NEXT": eng(next_peak, "V"),
-                "远端串扰 FEXT": eng(fext_peak, "V"),
+                "近端串扰 NEXT": eng(next_peak, "V") + "    " + mark(checks["next"]),
+                "远端串扰 FEXT": eng(fext_peak, "V") + "    " + mark(checks["fext"]),
                 "自定串扰上限": eng(v["limit"], "V"),
                 "近端 / 远端峰值时刻": eng(nt, "s") + "  /  " + eng(ft, "s"),
             }
@@ -251,6 +254,7 @@ def run_pair(v, project, cancel, *, differential):
             "最长段边距": f"{m['gap_mm']:.5g} mm",
             "每线驱动 / 负载": eng(rs, "Ω") + "  /  " + eng(rl, "Ω"),
             "步长 / 起始残差": eng(m["sample_s"], "s") + "  /  " + eng(residual, "V"),
+            "翻转前残差": mark(checks["settled"]) + "    上限 " + eng(0.001 * v["voltage"], "V"),
         }
     )
     check_abort(cancel)

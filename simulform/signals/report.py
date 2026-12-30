@@ -29,6 +29,66 @@ LABELS = {
     "minus_3db_hz": "−3 dB 频率 Hz",
 }
 
+CHECK_LABELS = {
+    "settled": "翻转前残差",
+    "range": "输入范围",
+    "nyquist": "奈奎斯特频率检查",
+    "nonoverlap": "上下管无重叠",
+    "bus_peak": "母线电流检查",
+    "data": "报文与帧格式",
+    "electrical": "采样电平与裕量",
+    "rise": "30% → 70% 上升",
+    "timing": "眼图边沿时序",
+    "sink": "低电平 / 灌电流",
+    "framing": "起始位 / 停止位",
+    "clock_levels": "时钟各段高低电平",
+    "chip_select": "片选覆盖与释放",
+    "modes": "发送 / 接收模式",
+    "ack": "应答 ACK",
+    "crc": "帧校验 CRC",
+    "next": "近端串扰 NEXT",
+    "fext": "远端串扰 FEXT",
+    "skew": "接收偏斜 N − P",
+    "single_transition": "P / N / 差模过门限次数",
+    "edge_resolved": "初次平台和反射分离",
+    "eye": "眼图采样",
+    "width": "眼宽下限",
+    "height": "眼高下限",
+    "passive": "采样无源性",
+    "matching": "目标回波损耗",
+    "power": "扫频功率检查",
+    "no_grating_lobes": "无栅瓣检查",
+    "near_mode": "单模近似适用性",
+    "started": "启动输出",
+    "feedback": "闭环反馈",
+    "sampling": "同步步长",
+    "clock": "最大时钟偏差",
+    "ab": "A → B · 接收响应",
+    "ba": "B → A · 接收响应",
+    "sampling_ab": "A → B · 同步采样",
+    "sampling_ba": "B → A · 同步采样",
+}
+MODEL_CHECK_LABELS = {
+    "adc": {"settled": "建立误差 ≤ ½ LSB"},
+    "i2c": {"data": "报文与应答", "timing": "时钟与数据建立", "electrical": "电气与时序"},
+    "spi": {"data": "内容比对", "electrical": "时序与采样"},
+    "can": {"data": "帧内容与回执", "electrical": "接收电平与裕量"},
+}
+
+
+def failed_checks(info):
+    """Name every explicit failure, separately from notes and untested conditions."""
+    labels = MODEL_CHECK_LABELS.get(info.get("model"), {})
+    failed = []
+    for key, result in info.get("checks", {}).items():
+        if not isinstance(result, (bool, np.bool_)) or result:
+            continue
+        if key.startswith("return_"):
+            failed.append(key.removeprefix("return_") + " · 参考地覆盖")
+        else:
+            failed.append(labels.get(key, CHECK_LABELS.get(key, key)))
+    return failed
+
 
 def engineering(x, unit="", digits=5):
     if x is None or not math.isfinite(x):
@@ -132,10 +192,17 @@ def render(c, supplements=""):
           td,th{border-bottom:1px solid #dae3ea;padding:8px 12px;text-align:right;font-variant-numeric:tabular-nums}
           td:first-child,th:first-child{text-align:left}th{background:#deeeed}article{overflow:auto}
           h1{margin:4px 0}a{color:#007265}small{color:#587083}aside{background:#fff3dc;padding:10px 14px}
+          .failed{background:#fff0eb;color:#80290b;border-left:4px solid #af401e;padding:10px 14px}
+          .failed h2{font-size:17px;margin:0}.failed ul{margin:4px 0;padding-left:22px}
           pre{white-space:pre-wrap;word-break:break-word}section,figure{break-inside:avoid}</style>""",
         f"<small>SIMULFORM　 /　{escape(kinds[c.axis])}　 /　{escape(str(meta.get('engine', '')))}</small><h1>{title}</h1>",
         f'<p>{len(c.x):,} 个采样点　<a href="waveforms.csv">波形 CSV</a>　<a href="metrics.csv">统计 CSV</a>　<a href="capture.json">条件和模型</a></p>',
     ]
+    failed = failed_checks(meta)
+    if failed:
+        rows.append(f'<section class="failed"><h2>未通过的检查（{len(failed)} 项）</h2><ul>')
+        rows.extend(f"<li>{escape(name)}</li>" for name in failed)
+        rows.append("</ul></section>")
     if c.events:
         rows.append('<p><a href="events.csv">事件时间表</a></p>')
     if "spice" in meta:
