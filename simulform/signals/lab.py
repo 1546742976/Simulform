@@ -105,7 +105,8 @@ def run_lab(data, project=None, cancel=None):
 
 
 def cli(name, output, design=None, all_examples=False):
-    from ..project import Project, protect_inputs
+    from ..cli_output import OutputFolder
+    from ..project import Project, protect_inputs, write_json
 
     app = Project.load(design) if design else None
     if name == "list":
@@ -122,45 +123,52 @@ def cli(name, output, design=None, all_examples=False):
         tasks = {k: recipe(k) for k in TITLES}
     else:
         tasks["analysis"] = recipe(name)
+    reserved = (
+        "experiment.json",
+        "solver.cir",
+        "capture.json",
+        "signals.html",
+        "waveforms.csv",
+        "metrics.csv",
+        "events.csv",
+        "comparison.csv",
+        "port.csv",
+        "channel.csv",
+        "eye.csv",
+        "rf.csv",
+        "smith.svg",
+        "eye.svg",
+        "polar.svg",
+        "response.svg",
+        "port.svg",
+        "impedance.svg",
+        *(f"network.s{i}p" for i in range(1, 17)),
+    )
     if Path(output).is_dir():
-        # A previously exported experiment, solver deck or network can itself
-        # be selected as input. Check before creating any result files.
-        sources = [app.board.source] if app else []
+        # Preserve source-specific diagnostics for replays of previous exports.
+        sources = [app.board.source, design] if app else []
         if name not in ("project", "all") and name not in TITLES:
             sources.append(name)
-        reserved = (
-            "experiment.json",
-            "solver.cir",
-            "capture.json",
-            "signals.html",
-            "waveforms.csv",
-            "metrics.csv",
-            "events.csv",
-            "comparison.csv",
-            "port.csv",
-            "channel.csv",
-            "eye.csv",
-            "rf.csv",
-            "smith.svg",
-            "eye.svg",
-            "polar.svg",
-            "response.svg",
-            "port.svg",
-            "impedance.svg",
-            *(f"network.s{i}p" for i in range(1, 17)),
-        )
         folders = [Path(output) / k for k in tasks] if len(tasks) > 1 else [Path(output)]
         protect_inputs(sources, (f / n for f in folders for n in reserved))
+    if len(tasks) > 1:
+        reserved += tuple(tasks)
+    target = OutputFolder(output, reserved, numbered="experiment")
     errors = 0
-    for key, lab in tasks.items():
-        try:
-            result = run_lab(lab, app)
-            p = result.export(Path(output) / key if len(tasks) > 1 else Path(output))
-            from ..project import write_json
-
+    completed = []
+    with target.stage() as draft:
+        for key, lab in tasks.items():
+            try:
+                result = run_lab(lab, app)
+            except (ValueError, RuntimeError, OSError, TypeError) as ex:
+                errors += 1
+                print(key, str(ex))
+                continue
+            p = result.export(draft / key if len(tasks) > 1 else draft)
             write_json(p.parent / "experiment.json", lab)
-            print(result.info["title"], result.info["engine"], len(result.x), p)
-        except (ValueError, RuntimeError, OSError, TypeError) as ex:
-            errors += 1
-            print(key, str(ex))
+            completed.append(
+                (result.info["title"], result.info["engine"], len(result.x), p.relative_to(draft))
+            )
+    for title, engine, samples, path in completed:
+        print(title, engine, samples, Path(output) / path)
     return int(errors > 0)

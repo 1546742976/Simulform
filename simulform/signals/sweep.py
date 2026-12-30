@@ -288,6 +288,7 @@ def run_cases(cases, project=None, progress=None, cancel=None):
 
 
 def cli(name, spec, output, design=None):
+    from ..cli_output import OutputFolder
     from ..project import Project
     from .lab import recipe
     from .sweep_results import export_sweep
@@ -304,8 +305,13 @@ def cli(name, spec, output, design=None):
     project = Project.load(design) if design else None
     par = variables[key]
     cases = par.vary(data, values)
+    target = OutputFolder(output, ("sweep.html", "sweep.csv", "sweep.json"), numbered="case")
+    if target.path.is_dir() and any(target.path.iterdir()):
+        raise DesignError("对比目录已有文件，请用 -o 指定空目录")
     run_cases(cases, project)
-    print(export_sweep(output, par, cases))
+    with target.stage() as draft:
+        report = export_sweep(draft, par, cases)
+    print(target.path / report.name)
     for case in cases:
         print(case.index, case.label, case.status, case.error)
     return int(any(c.error for c in cases))

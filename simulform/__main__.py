@@ -21,6 +21,10 @@ def load_project(name, key=None):
 
 
 def execute(args):
+    if args.output is None:
+        from .cli_output import default_output
+
+        args.output = default_output(project=bool(args.project))
     if args.sweep is not None:
         if not args.signal or args.signal in ("list", "project", "all"):
             raise ValueError("请用 --signal 指定一个实验，再用 --sweep 指定参数和数值")
@@ -64,6 +68,7 @@ def execute(args):
         return 0
     if args.run or args.project or args.ki:
         from .batch import solve_cases
+        from .cli_output import OutputFolder, require_unused
         from .results import export_reports, summary_row
 
         project = load_project(args.run or args.project or args.ki, args.key)
@@ -73,19 +78,23 @@ def execute(args):
             rows = json.loads(Path(args.cases).read_text("utf-8-sig"))
             project.cases = read_cases(rows, project.board if args.project else None)
             project.index = 0
+        dest = Path(args.output)
         if args.project:
-            project.save(args.output)
+            require_unused(dest)
+            project.save(dest)
             print(project.path)
             return 0
         from .project import protect_inputs
 
-        sources = (project.board.source, args.cases)
-        dest = Path(args.output)
+        sources = (project.board.source, project.path, args.cases)
         if args.ki:
-            protect_inputs(sources, (dest / "board.kipi.json", dest / "board.kipi-setup.yml"))
             from .kipi import write_ki
 
-            print(*write_ki(project.board, project.case, args.output))
+            names = ("board.kipi.json", "board.kipi-setup.yml")
+            protect_inputs(sources, (dest / name for name in names))
+            with OutputFolder(dest, names).stage() as draft:
+                files = write_ki(project.board, project.case, draft)
+            print(*(dest / f.name for f in files))
             return 0
         if project.board.source and not project.path and not args.cases:
             raise ValueError("请先在桌面程序设置电源和负载，或通过 --cases 提供工况")
@@ -107,10 +116,13 @@ def execute(args):
                 sources,
                 (dest / f"case-{i:02d}" / name for i in range(1, len(project.cases) + 1) for name in names),
             )
+        target = OutputFolder(dest, ("report.html", "comparison.csv"), numbered="case")
         out = []
         errors = solve_cases(project, range(len(project.cases)), lambda i, r: out.append(r))
         if out:
-            print(export_reports(args.output, out, project.board))
+            with target.stage() as draft:
+                report = export_reports(draft, out, project.board)
+            print(dest / report.name)
             for run in out:
                 print(json.dumps(summary_row(run), ensure_ascii=False))
         for i, message in errors.items():
@@ -177,7 +189,9 @@ def main(argv=None):
     p.add_argument("--smoke", help=argparse.SUPPRESS)
     p.add_argument("--key", help="工程中的板名或板图编号")
     p.add_argument("--cases", help="使用 JSON 工况列表")
-    p.add_argument("-o", "--output", default="output/simulform", help="导出目录或 .sform 文件路径")
+    p.add_argument(
+        "-o", "--output", help="导出到新目录或新 .sform 文件。省略时在 output 下自动选用空闲名称"
+    )
     a = p.parse_args(argv)
     try:
         return execute(a)

@@ -43,7 +43,7 @@ cd Simulform
 ## 保存与对照
 
 - 保存为独立的 `.sform` 工程，保存的是工况和原文件引用。移动工程时一起移动原设计并保留相对目录。若原图内容已变，程序会要求重新选板，避免把旧引脚套到新图上。
-- 「导出 → 报告和数据」生成 `report.html`、`comparison.csv` 和每组的 `loads.csv`、`branches.csv`、`probes.csv`、`run.json`、`fields.npz`。启用热计算时另有温度矩阵。可单独导出当前图为 PNG。命令行重复使用同一输出目录会更新同名结果，保留历史时选新目录。重算已有的 `experiment.json`、`solver.cir` 或 `network.s2p` 时，请把 `-o` 指向新目录。导出将覆盖当前输入时，程序会在写入前提示文件名并停止。
+- 「导出 → 报告和数据」生成 `report.html`、`comparison.csv` 和每组的 `loads.csv`、`branches.csv`、`probes.csv`、`run.json`、`fields.npz`。启用热计算时另有温度矩阵。可单独导出当前图为 PNG。桌面端每次导出都会建立独立目录。
 - 双击 `report.html`，选工况、铜层和要比较的量。点 + 或双击放大，拖动平移，按 F 回到整板。切换工况保留当前位置。鼠标移到板上，或用方向键移动读数点。靠近测点时会显示该点电位或板温。图上压降只看所在一侧，顶部的回路压降包含供电和回流两侧。
 - `comparison.csv` 中 `max_a_mm2` 是铜面的峰值，`max_barrel_a_mm2` 是孔壁的峰值。两列单位均为 A/mm²，没有对应单元时留空。测点表的 L1 表示第一铜层，通孔电位取元件安装侧。若需要核对另一侧，查看 `branches.csv` 的起止层和压降。
 - 所有工况共用一套色标。电流密度与损耗密度用各工况的第 99.7 百分位中最大值设色标上限，超过上限的区域显示红色。用 `fields.npz` 复核原始数值。交互图需要支持 `DecompressionStream` 的浏览器，内嵌场数据上限为 48 MiB。超过上限的图层请回到桌面程序查看，数值文件仍会保存。大型板会省略淡色走线和焊盘底图。
@@ -63,6 +63,8 @@ cd Simulform
 ./simulform --run Loop0_Charger_Board.PcbDoc --cases examples/loop0-cases.json -o result/ad
 ./simulform --ki charger.sform -o result/exchange
 ```
+
+命令行重复计算时，请给 `-o` 指定新的输出位置。目标中已有同名工程、报告、测量文件或旧工况时，程序会显示冲突路径并停止，防止混入上轮结果。省略 `-o` 时，程序依次选择 `output/simulform`、`output/simulform-2` 等空闲名称。用 `--project` 生成工程时，默认文件名带 `.sform`。自行指定文件名时要写完整后缀。
 
 后五条用的是指定版本的 [Loop0 公开样板](https://github.com/Het-Bhavsar/loop0/tree/2decccd0bcca7d2fabbeae3828787dd5160bf469/hardware)。这些板图未随包分发。工况中的 J1、U2 引脚只适用于该充电板。
 
