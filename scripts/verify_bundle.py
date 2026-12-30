@@ -66,8 +66,14 @@ def verify(app, dest, repeat=2, formats=False):
     env = {
         k: v
         for k, v in os.environ.items()
-        if not k.upper().startswith(("PYTHON", "VIRTUAL_ENV", "CONDA", "QT_", "SIMULFORM_"))
+        if not k.upper().startswith(
+            ("PYTHON", "VIRTUAL_ENV", "CONDA", "QT_", "SIMULFORM_", "SPICE_", "LD_LIBRARY_PATH")
+        )
     }
+    if os.name == "nt":
+        env["PATH"] = os.environ["SystemRoot"] + r"\System32;" + os.environ["SystemRoot"]
+    else:
+        env["PATH"] = "/usr/bin:/bin"
     env["OPENBLAS_NUM_THREADS"] = "1"
 
     def cmd(*args):
@@ -78,6 +84,7 @@ def verify(app, dest, repeat=2, formats=False):
             raise RuntimeError(proc.stderr + proc.stdout)
         return proc.stdout
 
+    log["version"] = cmd("--version").strip().removeprefix("Simulform ")
     tasks = [
         ("内置", "demo", []),
         ("基准", "reference", []),
@@ -120,6 +127,9 @@ def verify(app, dest, repeat=2, formats=False):
             with (folder / "comparison.csv").open(encoding="utf-8-sig", newline="") as stream:
                 rows = list(csv.DictReader(stream))
             assert len(rows) == 3
+            for case_number in range(1, 4):
+                meta = json.loads((folder / f"case-{case_number:02d}/run.json").read_text("utf8"))
+                assert meta["version"] == log["version"], (label, meta["version"], log["version"])
             values = [
                 {k: float(v) if v else None for k, v in r.items() if k not in ("case", "worst_load")}
                 for r in rows

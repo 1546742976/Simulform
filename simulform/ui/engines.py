@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QPlainTextEdit, QProgressBar
 
+from .. import __version__
 from ..engines import COMPONENTS, check
 from ..firmware.packages import install
 from .style import btn, divider, glyph, icon, label, layout, pane, row, state
@@ -49,7 +50,7 @@ class EngineDialog(QDialog):
 
     def __init__(self, owner):
         super().__init__(owner)
-        self.setWindowTitle("仿真组件　·　Simulform")
+        self.setWindowTitle(f"仿真组件　·　Simulform {__version__}")
         self.setWindowIcon(icon("logo"))
         self.resize(825, 613)
         self.setMinimumWidth(635)
@@ -65,7 +66,15 @@ class EngineDialog(QDialog):
         self.core = btn(
             "基础自检", "play", self.check_core, "primary", "依次运行前四项基准，不启动外部固件或场求解器"
         )
-        row(top, glyph("tune", "teal", 21), label("仿真组件", "title"), None, self.rescan, self.core)
+        row(
+            top,
+            glyph("tune", "teal", 21),
+            label("仿真组件", "title"),
+            label(f"Simulform {__version__}", "sub"),
+            None,
+            self.rescan,
+            self.core,
+        )
         root.addWidget(head)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
@@ -171,7 +180,7 @@ class EngineDialog(QDialog):
         self.show_message(COMPONENTS[key].purpose)
 
     def copy(self):
-        text = "\n\n".join(self.record(k) for k in COMPONENTS)
+        text = f"Simulform {__version__}\n\n" + "\n\n".join(self.record(k) for k in COMPONENTS)
         if self.worker is None and self.log.toPlainText() and self.log.toPlainText() not in text:
             text += "\n\n" + self.log.toPlainText()
         QApplication.clipboard().setText(text)

@@ -5,6 +5,8 @@ import json
 import sys
 from pathlib import Path
 
+from . import __version__
+
 
 def load_project(name, key=None):
     from .demo import reference_board
@@ -101,6 +103,7 @@ def main(argv=None):
         if hasattr(stream, "reconfigure") and not stream.isatty():
             stream.reconfigure(encoding="utf8")
     p = argparse.ArgumentParser(prog="simulform", description="Simulform · 离线 PCB 仿真")
+    p.add_argument("--version", action="version", version=f"Simulform {__version__}", help="显示程序版本")
     p.add_argument("file", nargs="?", help="打开板图、.sform、Touchstone 或电路网表")
     group = p.add_mutually_exclusive_group()
     group.add_argument("--inspect", metavar="FILE", help="列出工程板图或打印板图摘要")

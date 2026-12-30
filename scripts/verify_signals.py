@@ -141,6 +141,7 @@ def verify(app, dest):
             assert (path / name).stat().st_size > 12, (path, name)
         return json.loads((path / "capture.json").read_text("utf8"))
 
+    version = run("--version").strip().removeprefix("Simulform ")
     screenshot = work / "I2C.png"
     run("--lab", "i2c", "--smoke", screenshot)
     raw = screenshot.read_bytes()
@@ -151,10 +152,16 @@ def verify(app, dest):
     keys = [l.split()[0] for l in listing if l.strip()]
     assert set(LABS).issubset(keys), keys
     run("--signal", "all", "-o", labs)
-    report = {"os": platform.platform(), "display": env["QT_QPA_PLATFORM"], "samples": {}}
+    report = {
+        "version": version,
+        "os": platform.platform(),
+        "display": env["QT_QPA_PLATFORM"],
+        "samples": {},
+    }
     lab = {}
     for key in keys:
         meta = data(labs / key)
+        assert meta["version"] == version, (version, key, meta["version"])
         lab[key] = meta
         report["samples"][key] = meta["samples"]
         if key in LABS:

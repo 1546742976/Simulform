@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QSplitter,
 )
 
+from .. import __version__
 from ..board import DesignError
 from ..project import write_json
 from ..signals.bridge import validate_mapping
@@ -699,6 +700,7 @@ def launch_lab(name, design=None, smoke=None):
 
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("Simulform")
+    app.setApplicationVersion(__version__)
     theme(app)
     win = Window(False)
     if design:

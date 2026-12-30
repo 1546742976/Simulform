@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .. import __version__
 from ..batch import write_json
 from ..board import DesignError, Pad
 from ..demo import reference_board
@@ -836,6 +837,7 @@ def launch(file=None, smoke=None):
         return launch_lab(file, smoke=smoke)
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("Simulform")
+    app.setApplicationVersion(__version__)
     theme(app)
     window = Window(not file)
     window.show()
