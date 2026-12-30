@@ -108,6 +108,26 @@ def clear_layout(l):
             clear_layout(item.layout())
 
 
+class _CircuitText(QPlainTextEdit):
+    """Keep a few lines in view; let the outer tab scroll short screens."""
+
+    def __init__(self, scroll, rows):
+        super().__init__()
+        self.scroll = scroll
+        self.rows = rows
+        self.setTabChangesFocus(True)
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        hint.setHeight(self.rows * self.fontMetrics().lineSpacing() + 18)
+        return hint
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        if event.reason() != Qt.MouseFocusReason:
+            self.scroll.ensureVisible(0, self.geometry().center().y(), 0, self.height() // 2 + 5)
+
+
 class CircuitInputs(QWidget):
     edited = Signal()
 
@@ -124,11 +144,12 @@ class CircuitInputs(QWidget):
         sc, l = scroll_pane()
         self.scroll = sc
         self.tabs.addTab(sc, "参数")
-        editor = pane()
+        # Keep hidden editor tabs from imposing their combined text heights on
+        # the parameter page. A short window can scroll each editor into view.
+        editor, t = scroll_pane()
         self.tabs.addTab(editor, "网表与测点")
-        mapping = pane()
+        mapping, m = scroll_pane()
         self.tabs.addTab(mapping, "焊盘映射")
-        m = layout(mapping, margin=14, spacing=10)
         heading(m, "pins", "电路节点与 PCB 焊盘")
         m.addWidget(
             label(
@@ -137,32 +158,28 @@ class CircuitInputs(QWidget):
                 True,
             )
         )
-        self.mapping = QPlainTextEdit()
+        self.mapping = _CircuitText(mapping, 6)
         self.mapping.setPlaceholderText("IN = J1.1\nOUT = U2.4\n0 = J1.2, U2.3")
         self.mapping.setAccessibleName("节点与 PCB 焊盘对应关系")
-        self.mapping.setTabChangesFocus(True)
         self.mapping.setPlainText("\n".join(f"{k} = " + ", ".join(v) for k, v in exp.mapping.items()))
         self.mapping.textChanged.connect(self.edited)
         m.addWidget(self.mapping, 1)
         m.addWidget(label("映射用于核对和定位焊盘。局部电路的电气连接由网表指定。", "sub", True))
         self.tabs.currentChanged.connect(self.tab)
-        t = layout(editor, margin=14, spacing=9)
         heading(t, "wire", "局部网表")
-        self.net = QPlainTextEdit()
+        self.net = _CircuitText(editor, 6)
         self.net.setAccessibleName("电路网表")
         self.net.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
         self.net.setPlainText(exp.circuit)
-        self.net.setTabChangesFocus(True)
         self.net.textChanged.connect(self.edited)
         t.addWidget(self.net, 3)
         t.addWidget(label("用 0 代表参考地。把电源值设成 @source，可在参数页调整激励。", "sub", True))
         heading(t, "probe", "电压与电流测点")
-        self.probes = QPlainTextEdit()
+        self.probes = _CircuitText(editor, 4)
         self.probes.setPlainText("\n".join(exp.probes))
         self.probes.setAccessibleName("测点，每行一个")
-        self.probes.setTabChangesFocus(True)
         self.probes.textChanged.connect(self.edited)
-        t.addWidget(self.probes, 1)
+        t.addWidget(self.probes, 2)
         t.addWidget(label("每行一个。V(OUT) 测对地电压，V(A,B) 测压差，I(R1) 测支路电流。", "sub", True))
         heading(l, "tune", "分析设置")
         grid = field_layout(l)

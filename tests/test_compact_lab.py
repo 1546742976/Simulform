@@ -61,6 +61,28 @@ def test_lab_search_waveforms_and_sweep_fit(desktop):
     lab.show()
     back = next(w for w in lab.findChildren(QPushButton) if w.text() == "返回板图")
     check_layout(lab, width, height, lab.run_button, lab.inputs.scroll, back)
+    for index, editors in ((1, (lab.inputs.net, lab.inputs.probes)), (2, (lab.inputs.mapping,))):
+        tabs = lab.inputs.tabs
+        tabs.setCurrentIndex(index)
+        scroll = tabs.currentWidget()
+        assert isinstance(scroll, QScrollArea)
+        for edit in editors:
+            edit.setFocus()
+            QApplication.processEvents()
+            scroll.ensureWidgetVisible(edit, 0, 2)
+            QApplication.processEvents()
+            check_layout(lab, width, height, edit.viewport(), lab.run_button, back)
+            assert edit.viewport().height() >= 2 * edit.fontMetrics().lineSpacing()
+            assert (
+                scroll.viewport()
+                .rect()
+                .contains(edit.viewport().mapTo(scroll.viewport(), edit.viewport().rect().center()))
+            )
+        assert scroll.horizontalScrollBar().maximum() == 0
+    lab.inputs.tabs.setCurrentIndex(0)
+    lab.progress.show()
+    check_layout(lab, width, height, lab.progress, lab.run_button, back)
+    lab.progress.hide()
     library = Library(lab, owner.project)
     library.show()
     library.query.setText("xtalk")
