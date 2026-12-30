@@ -19,6 +19,18 @@ from .scenario import Load, Scenario, Source
 SCHEMA = 1
 
 
+def protect_inputs(sources, destinations):
+    """Reject an export that would clobber one of its inputs, including aliases."""
+    existing = [Path(p) for p in sources if p is not None and Path(p).is_file()]
+    if not existing:
+        return
+    for target in destinations:
+        if target.is_file():
+            for source in existing:
+                if source.samefile(target):
+                    raise DesignError(f"导出会覆盖输入文件 {source.name}，请用 -o 选择其他目录")
+
+
 def atomic_write(path, data):
     """Never truncate a good file on a failed or interrupted save."""
     path = Path(path)

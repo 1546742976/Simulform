@@ -77,13 +77,36 @@ def execute(args):
             project.save(args.output)
             print(project.path)
             return 0
+        from .project import protect_inputs
+
+        sources = (project.board.source, args.cases)
+        dest = Path(args.output)
         if args.ki:
+            protect_inputs(sources, (dest / "board.kipi.json", dest / "board.kipi-setup.yml"))
             from .kipi import write_ki
 
             print(*write_ki(project.board, project.case, args.output))
             return 0
         if project.board.source and not project.path and not args.cases:
             raise ValueError("请先在桌面程序设置电源和负载，或通过 --cases 提供工况")
+        # Cases are numbered by successful solves. Reserve every possible
+        # destination before running, even if an earlier case later fails.
+        if dest.is_dir():
+            names = (
+                "run.json",
+                "fields.npz",
+                "temperature-c.csv",
+                "loads.csv",
+                "branches.csv",
+                "probes.csv",
+                "hotspots.csv",
+                "load-steps.csv",
+            )
+            protect_inputs(sources, (dest / "report.html", dest / "comparison.csv"))
+            protect_inputs(
+                sources,
+                (dest / f"case-{i:02d}" / name for i in range(1, len(project.cases) + 1) for name in names),
+            )
         out = []
         errors = solve_cases(project, range(len(project.cases)), lambda i, r: out.append(r))
         if out:

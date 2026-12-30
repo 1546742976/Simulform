@@ -105,7 +105,7 @@ def run_lab(data, project=None, cancel=None):
 
 
 def cli(name, output, design=None, all_examples=False):
-    from ..project import Project
+    from ..project import Project, protect_inputs
 
     app = Project.load(design) if design else None
     if name == "list":
@@ -122,6 +122,35 @@ def cli(name, output, design=None, all_examples=False):
         tasks = {k: recipe(k) for k in TITLES}
     else:
         tasks["analysis"] = recipe(name)
+    if Path(output).is_dir():
+        # A previously exported experiment, solver deck or network can itself
+        # be selected as input. Check before creating any result files.
+        sources = [app.board.source] if app else []
+        if name not in ("project", "all") and name not in TITLES:
+            sources.append(name)
+        reserved = (
+            "experiment.json",
+            "solver.cir",
+            "capture.json",
+            "signals.html",
+            "waveforms.csv",
+            "metrics.csv",
+            "events.csv",
+            "comparison.csv",
+            "port.csv",
+            "channel.csv",
+            "eye.csv",
+            "rf.csv",
+            "smith.svg",
+            "eye.svg",
+            "polar.svg",
+            "response.svg",
+            "port.svg",
+            "impedance.svg",
+            *(f"network.s{i}p" for i in range(1, 17)),
+        )
+        folders = [Path(output) / k for k in tasks] if len(tasks) > 1 else [Path(output)]
+        protect_inputs(sources, (f / n for f in folders for n in reserved))
     errors = 0
     for key, lab in tasks.items():
         try:
