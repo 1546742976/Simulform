@@ -134,6 +134,112 @@ def limits(signals):
     return float(lo - 0.09 * span), float(hi + 0.09 * span)
 
 
+REPORT_STYLE = """
+body{max-width:1080px;margin:24px auto;padding:12px;font:15px/1.65 system-ui,sans-serif;
+     background:#f4f7fa;color:#173047;overflow-wrap:anywhere}
+body.sweep{max-width:1250px}
+h1{margin:4px 0;font-size:clamp(1.45rem,5vw,1.9rem)}
+h1,h2,figcaption{break-after:avoid}
+a{color:#00695e;display:inline-block;max-width:100%;text-underline-offset:3px}
+small,.scroll-help{color:#486178;font-size:.9rem}
+aside{background:#fff3dc;padding:10px 14px}
+.failed{background:#fff0eb;color:#80290b;border-left:4px solid #af401e;padding:10px 14px}
+.failed h2{font-size:17px;margin:0}.failed ul{margin:4px 0;padding-left:22px}
+.bad{color:#a64025}
+.cases{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));
+       padding:0;list-style:none;gap:8px}
+.cases li{min-width:0;background:#fff;padding:8px 12px;border-left:3px solid #9abcb7}
+.cases li.bad{border-color:#af401e}
+.cases a{margin-right:1em}
+.cases li span{display:inline-block;max-width:100%}
+pre{white-space:pre-wrap;word-break:break-word}
+[role=region]{overflow-x:auto;max-width:100%;overscroll-behavior-x:contain}
+:focus-visible{outline:3px solid #00695e;outline-offset:3px}
+figure{padding:clamp(10px,3vw,18px);margin:18px 0;background:#101e2b;color:#f4ffff;border-radius:10px}
+figure :focus-visible{outline-color:#77e6de}
+figure a{color:#77e6de}
+figcaption{margin-bottom:6px}
+figure p{margin:6px 0 0}
+.plot{min-width:960px}
+.wave{padding:0 20px}
+svg{display:block;width:100%;height:auto}
+svg.graph{overflow:visible}
+svg.graph text{font-size:13px;fill:#bcd0df}
+svg.graph path{stroke:#2b4051}
+table{border-collapse:collapse;width:100%;background:#fff;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid #dae3ea;padding:8px 12px;text-align:right}
+th:first-child{text-align:left}
+thead th{background:#deeeed}
+tbody th{font-weight:500;background:#eef5f7}
+.readings th{width:35%;min-width:7em}
+.wide th:first-child{position:sticky;left:0;min-width:6em;max-width:clamp(7em,32vw,16em)}
+.wide td,.wide thead th:not(:first-child){white-space:nowrap}
+.sweep .wide td,.sweep .wide thead th:not(:first-child){white-space:normal;min-width:9em;max-width:22em}
+@media(max-width:640px){
+  body{margin:8px auto}td,th{padding:7px 8px}
+}
+@media print{
+  body{margin:0;padding:0;background:#fff;color:#111;font-size:10pt}
+  .scroll-help{display:none}
+  [role=region]{overflow:visible}
+  .plot{min-width:0}
+  figure{print-color-adjust:exact;-webkit-print-color-adjust:exact;break-inside:avoid}
+  tr,.failed,.cases li{break-inside:avoid}
+  .cases{display:block}
+  td,th{padding:4px 6px}
+  /* Repeat column labels within each row so a wide export fits on portrait paper. */
+  .wide,.wide tbody{display:block}
+  .wide thead{display:none}
+  .wide tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px}
+  .wide th:first-child{position:static;grid-column:1/-1;font-weight:700;min-width:0;max-width:none}
+  .wide td,.sweep .wide td{min-width:0;max-width:none;white-space:normal;text-align:left}
+  .wide td::before{content:attr(data-label);display:block;font-size:9pt;color:#385368}
+}
+"""
+
+
+def report_start(title, *, sweep=False):
+    return (
+        '<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>{escape(title)} · Simulform</title><style>{REPORT_STYLE}</style></head>"
+        + ('<body class="sweep">' if sweep else "<body>")
+    )
+
+
+SCROLL_HELP = (
+    '<p class="scroll-help" id="scroll-help">图表较宽时，可在图表内左右滑动，'
+    "或按 Tab 选中后用 ← → 键横向滚动。</p>"
+)
+
+
+def scroll_region(label, contents):
+    return (
+        f'<div role="region" tabindex="0" aria-label="{escape(label)}" aria-describedby="scroll-help">'
+        f"{contents}</div>"
+    )
+
+
+def scroll_plot(svg, label, *, wave=False):
+    # Keep the actual SVG intact for comparisons with the standalone file.
+    css = "plot wave" if wave else "plot"
+    image = f'<div class="{css}" role="img" aria-label="{escape(label)}">{svg}</div>'
+    return scroll_region(label, image)
+
+
+def wide_table(title, headers, rows):
+    """Use the same labels for screen readers, printed values and the table header."""
+    head = "".join(f'<th scope="col">{escape(str(k))}</th>' for k in headers)
+    parts = [f'<table class="wide"><thead><tr>{head}</tr></thead><tbody>']
+    for row in rows:
+        parts.append(f'<tr><th scope="row">{escape(str(row[0]))}</th>')
+        for label, value in zip(headers[1:], row[1:], strict=True):
+            parts.append(f'<td data-label="{escape(str(label))}">{escape(str(value))}</td>')
+        parts.append("</tr>")
+    parts.append("</tbody></table>")
+    return scroll_region(title, "".join(parts))
+
+
 def svg_plot(capture, curves):
     x = capture.x
     ux = capture.x_unit
@@ -171,12 +277,14 @@ def svg_plot(capture, curves):
                 f'<circle cx="103" cy="{18 + 210 * (high - data[0]) / (high - low):.2f}" r="3" fill="{col}"/>'
             )
         legend.append(f'<span style="color:{col}">━　{escape(name)}</span>')
-    return "<figure><figcaption>" + "　 ".join(legend) + "</figcaption>" + "".join(svg) + "</svg></figure>"
+    label = "波形图 · " + "、".join(name for name, _ in curves)
+    plot = scroll_plot("".join(svg) + "</svg>", label, wave=True)
+    return "<figure><figcaption>" + "　 ".join(legend) + "</figcaption>" + plot + "</figure>"
 
 
 def render(c, supplements=""):
     meta = c.info
-    title = escape(str(meta.get("title", "信号分析")))
+    title = str(meta.get("title", "信号分析"))
     kinds = {
         "point": "直流工作点",
         "time": "时域波形",
@@ -185,17 +293,8 @@ def render(c, supplements=""):
         "sweep": "参数扫描",
     }
     rows = [
-        f'<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><title>{title} · Simulform</title>',
-        """<style>body{max-width:1080px;margin:32px auto;font:15px/1.65 system-ui;background:#f4f7fa;color:#173047;padding:12px}
-          figure{padding:18px;margin:18px 0;background:#101e2b;color:#f4ffff;border-radius:10px}svg{width:100%;height:auto}
-          svg.graph text{font-size:13px;fill:#bcd0df}svg.graph path{stroke:#2b4051}table{border-collapse:collapse;width:100%;background:#fff}
-          td,th{border-bottom:1px solid #dae3ea;padding:8px 12px;text-align:right;font-variant-numeric:tabular-nums}
-          td:first-child,th:first-child{text-align:left}th{background:#deeeed}article{overflow:auto}
-          h1{margin:4px 0}a{color:#007265}small{color:#587083}aside{background:#fff3dc;padding:10px 14px}
-          .failed{background:#fff0eb;color:#80290b;border-left:4px solid #af401e;padding:10px 14px}
-          .failed h2{font-size:17px;margin:0}.failed ul{margin:4px 0;padding-left:22px}
-          pre{white-space:pre-wrap;word-break:break-word}section,figure{break-inside:avoid}</style>""",
-        f"<small>SIMULFORM　 /　{escape(kinds[c.axis])}　 /　{escape(str(meta.get('engine', '')))}</small><h1>{title}</h1>",
+        report_start(title),
+        f"<small>SIMULFORM　 /　{escape(kinds[c.axis])}　 /　{escape(str(meta.get('engine', '')))}</small><h1>{escape(title)}</h1>",
         f'<p>{len(c.x):,} 个采样点　<a href="waveforms.csv">波形 CSV</a>　<a href="metrics.csv">统计 CSV</a>　<a href="capture.json">条件和模型</a></p>',
     ]
     failed = failed_checks(meta)
@@ -209,6 +308,7 @@ def render(c, supplements=""):
         rows.append('<p><a href="solver.cir">求解网表</a>　元件电流以首引脚流入为正。</p>')
     for warning in meta.get("warnings", []):
         rows.append("<aside>" + escape(str(warning)) + "</aside>")
+    rows.append(SCROLL_HELP)
     rows.append(supplements)
     if c.axis != "point":
         grouped = {}
@@ -227,10 +327,12 @@ def render(c, supplements=""):
         rows.append(svg_plot(c.reference, list(c.reference.channels().items())[:2]))
         rows.append(svg_plot(c.reference, list(c.reference.channels().items())[2:]))
     if meta.get("readings"):
-        rows.append("<h2>专项检查</h2><table>")
-        for k, v in meta["readings"].items():
-            rows.append(f"<tr><td>{escape(str(k))}</td><td>{escape(str(v))}</td></tr>")
-        rows.append("</table>")
+        rows.append("<h2>专项检查</h2>")
+        readings = "".join(
+            f'<tr><th scope="row">{escape(str(k))}</th><td>{escape(str(v))}</td></tr>'
+            for k, v in meta["readings"].items()
+        )
+        rows.append(scroll_region("专项检查", f'<table class="readings"><tbody>{readings}</tbody></table>'))
     stats = c.stats()
     keys = list(dict.fromkeys(k for entry in stats.values() for k in entry))
     if c.axis == "point":
@@ -238,15 +340,13 @@ def render(c, supplements=""):
     elif c.axis == "angle":
         # The first angular sample is not a DC operating point.
         keys = ["min", "max"]
-    rows.append(
-        "<h2>测点统计</h2><article><table><tr><th>测点</th><th>单位</th>"
-        + "".join(f"<th>{LABELS.get(k, k)}</th>" for k in keys)
-        + "</tr>"
+    rows.append("<h2>测点统计</h2>")
+    headers = ["测点", "单位", *(LABELS.get(k, k) for k in keys)]
+    measurements = (
+        [k, c.units[k], *(f"{v[key]:.7g}" if v.get(key) is not None else "—" for key in keys)]
+        for k, v in stats.items()
     )
-    for k, v in stats.items():
-        nums = "".join(f"<td>{v[key]:.7g}</td>" if v.get(key) is not None else "<td>—</td>" for key in keys)
-        rows.append(f"<tr><td>{escape(k)}</td><td>{escape(c.units[k])}</td>{nums}</tr>")
-    rows.append("</table></article>")
+    rows.append(wide_table("测点统计", headers, measurements))
     if c.axis == "frequency":
         rows.append(
             "<p>幅值为 20 log₁₀ |x|，以对应通道的 1 个单位为基准。"
@@ -260,4 +360,4 @@ def render(c, supplements=""):
         )
     if "board" in meta:
         rows.append("<p>板图映射　" + escape(str(meta["board"])) + "</p>")
-    return "".join(rows) + "</html>"
+    return "".join(rows) + "</body></html>"

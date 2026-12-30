@@ -11,7 +11,7 @@ import numpy as np
 from ..board import DesignError
 from ..project import atomic_write, write_json
 from ..results import write_rows
-from .report import LABELS, engineering, svg_plot
+from .report import LABELS, SCROLL_HELP, engineering, report_start, svg_plot, wide_table
 from .schema import check_abort
 
 
@@ -209,17 +209,10 @@ def export_sweep(path, parameter, cases, trace=None, cancel=None):
     target.mkdir(parents=True, exist_ok=True)
     title = parameter.label + " · 多工况对比"
     html = [
-        '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
-        f"<title>{escape(title)}</title>",
-        """<style>body{font:15px/1.7 system-ui;color:#182f48;background:#f3f7f8;max-width:1250px;margin:30px auto;padding:0 20px}
-        a{color:#00675d}h1{margin:0}figure{background:#101e2c;margin:12px 0;padding:14px 16px;border-radius:8px}
-        svg{width:100%}svg.graph text{font-size:13px;fill:#bdd1df}svg.graph path{stroke:#31465b}
-        section{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;background:white}
-        td,th{border-bottom:1px solid #dde6ec;padding:7px 13px;text-align:right;font-variant-numeric:tabular-nums}
-        th{color:#115048;background:#dbefeb}td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#eaf2f4}
-        .bad{color:#a64025}p{overflow-wrap:anywhere}</style>""",
+        report_start(title, sweep=True),
         f"<small>SIMULFORM　/　参数扫描</small><h1>{escape(title)}</h1>",
         f'<p>扫描 {escape(parameter.key)}，单位 {escape(parameter.spec.unit or "无量纲")}　·　<a href="sweep.csv">数值 CSV</a>　·　<a href="sweep.json">实验索引</a></p>',
+        '<ul class="cases" aria-label="各组报告和状态">',
     ]
     listing = []
     for case in cases:
@@ -238,10 +231,13 @@ def export_sweep(path, parameter, cases, trace=None, cancel=None):
         if case.capture:
             path = case.capture.export(dest)
             item["report"] = name + "/" + path.name
-            html.append(f'<a href="{item["report"]}">{label}</a>　{escape(case.status)}　　')
+            html.append(
+                f'<li><a href="{item["report"]}">{label}</a><span>{escape(case.status)}</span></li>'
+            )
         else:
-            html.append(f'<p class="bad">{label}　{escape(case.error)}</p>')
+            html.append(f'<li class="bad">{label}　{escape(case.status)}　{escape(case.error)}</li>')
         listing.append(item)
+    html.append("</ul>")
     check_abort(cancel)
     raw = list(columns(cases))
     keys = dict.fromkeys(k for item in raw for k in item)
@@ -252,6 +248,7 @@ def export_sweep(path, parameter, cases, trace=None, cancel=None):
             for r in raw
         ],
     )
+    html.append(SCROLL_HELP)
     names = common_traces(cases)
     if not trace and names:
         trace = names[0]
@@ -276,10 +273,9 @@ def export_sweep(path, parameter, cases, trace=None, cancel=None):
         ),
     )
     headers, rows = comparison_table(cases)
-    html.append("<section><table><tr>" + "".join(f"<th>{escape(t)}</th>" for t in headers) + "</tr>")
-    for row in rows:
-        html.append("<tr>" + "".join(f"<td>{escape(str(v))}</td>" for v in row) + "</tr>")
-    html.append("</table></section></html>")
+    html.append("<h2>各组读数</h2>")
+    html.append(wide_table("各组读数", headers, rows))
+    html.append("</body></html>")
     entry = target / "sweep.html"
     atomic_write(entry, "\n".join(html).encode("utf8"))
     return entry

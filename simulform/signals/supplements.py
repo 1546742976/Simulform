@@ -9,6 +9,7 @@ import numpy as np
 
 from ..project import atomic_write
 from .charts import Chart, modes
+from .report import scroll_plot
 
 
 def network_suffix(c):
@@ -67,7 +68,8 @@ def additional(c, root):
         atomic_write(root / filename, svg.encode("utf8"))
         picked = "　".join(escape(k + "  " + v) for k, v in chart.read(chart.sample).items())
         plots.append(
-            f'<figure><figcaption><a href="{filename}" style="color:#4bdcc4">{escape(txt)}　SVG</a></figcaption>{svg}<figcaption>{picked}</figcaption></figure>'
+            f'<figure><figcaption><a href="{filename}">{escape(txt)}　SVG</a></figcaption>'
+            f"{scroll_plot(svg, txt)}<p>{picked}</p></figure>"
         )
 
     if links:
