@@ -107,7 +107,7 @@ python -m scripts.checksums
 
 将压缩包解压到 Linux 目标机并切换到有测试样板的源码根目录，执行 `python3 -m scripts.verify_bundle /path/to/Simulform/simulform output/linux-verification`。复算脚本清除继承的 Python 环境变量，重新生成两个内置工程、立创与 AD 工程，在含中文和空格的目录中启动独立程序两次，核验 CSV 和离线 HTML，最后核对原文件校验值。普通用户仅需便携目录，不需要复算脚本或系统 Python。
 
-要把板级验收从四组扩展到七组，在 `scripts.verify_bundle` 命令末尾加 `--formats`。先按[立创复核说明](easyeda.md)和 [AD 复核说明](ad-binary.md)准备样板。保留 `.work/upstream/easyeda-viewer/samples/RA6E2-eprj3` 目录。新增三组的端子、网格和电流序列都在 [examples/boards](../examples/boards)，分别覆盖专业版工程、标准版 PCB JSON 和二进制 AD。
+要把板级验收从四组扩展到八组，在 `scripts.verify_bundle` 命令末尾加 `--formats`。先按[立创复核说明](easyeda.md)和 [AD 复核说明](ad-binary.md)准备样板。保留 `.work/upstream/easyeda-viewer/samples/RA6E2-eprj3` 目录。新增四组的端子、网格和电流序列都在 [examples/boards](../examples/boards)，分别覆盖[旧版 .epro](easyeda-legacy.md)、专业版 .eprj3、标准版 PCB JSON 和二进制 AD。
 
 用带有源码依赖的 Python 设置好 ngspice 后运行 `python -m scripts.verify_sweeps`。它对 42 个实验各计算三组输入，并核对读数、波形变化和六种边界条件。在 `output/validation/sweeps.json` 中，`errors` 保存运行和复核失败原因，`cases_with_failed_checks` 统计触发模型阈值的工况数。
 

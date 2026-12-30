@@ -1,0 +1,101 @@
+[
+  {
+    "name": "C108 测试源 → U14.AB9 · 0 mA",
+    "source": {
+      "volts": 1,
+      "positive": [
+        "C108.2"
+      ],
+      "negative": [
+        "C108.1"
+      ]
+    },
+    "loads": [
+      {
+        "name": "U14",
+        "positive": [
+          "U14.AB9"
+        ],
+        "negative": [
+          "U14.AE3"
+        ],
+        "amps": 0,
+        "distribution": "equal"
+      }
+    ],
+    "settings": {
+      "precise": true,
+      "temperature_c": 20,
+      "thermal": false,
+      "mesh_mm": 0.0225,
+      "plating_um": 20,
+      "rho20": 1.724e-8
+    }
+  },
+  {
+    "name": "C108 测试源 → U14.AB9 · 50 mA",
+    "source": {
+      "volts": 1,
+      "positive": [
+        "C108.2"
+      ],
+      "negative": [
+        "C108.1"
+      ]
+    },
+    "loads": [
+      {
+        "name": "U14",
+        "positive": [
+          "U14.AB9"
+        ],
+        "negative": [
+          "U14.AE3"
+        ],
+        "amps": 0.05,
+        "distribution": "equal"
+      }
+    ],
+    "settings": {
+      "precise": true,
+      "temperature_c": 20,
+      "thermal": false,
+      "mesh_mm": 0.0225,
+      "plating_um": 20,
+      "rho20": 1.724e-8
+    }
+  },
+  {
+    "name": "C108 测试源 → U14.AB9 · 100 mA",
+    "source": {
+      "volts": 1,
+      "positive": [
+        "C108.2"
+      ],
+      "negative": [
+        "C108.1"
+      ]
+    },
+    "loads": [
+      {
+        "name": "U14",
+        "positive": [
+          "U14.AB9"
+        ],
+        "negative": [
+          "U14.AE3"
+        ],
+        "amps": 0.1,
+        "distribution": "equal"
+      }
+    ],
+    "settings": {
+      "precise": true,
+      "temperature_c": 20,
+      "thermal": false,
+      "mesh_mm": 0.0225,
+      "plating_um": 20,
+      "rho20": 1.724e-8
+    }
+  }
+]

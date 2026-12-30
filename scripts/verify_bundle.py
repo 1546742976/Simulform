@@ -14,6 +14,16 @@ from pathlib import Path
 from .reference_boards import DIR, ROOT, check
 
 EXTRA = {
+    "立创旧版": (
+        "easyeda-legacy",
+        DIR / "ProDoc_PCB1_2024-05-20.epro",
+        [],
+        "EasyEDA Pro 1",
+        2562,
+        1124,
+        1.1540790698,
+        "b303ca06b2f094181e65f4265b11a9349b15426353ec01eebdd57d4d6fc8d6cc",
+    ),
     "立创 Pro 3": (
         "easyeda-pro3",
         ROOT / ".work/upstream/easyeda-viewer/samples/RA6E2-eprj3",
@@ -143,7 +153,9 @@ if __name__ == "__main__":
     p.add_argument("dest", type=Path)
     p.add_argument("--repeat", default=2, type=int, choices=range(1, 4))
     p.add_argument(
-        "--formats", action="store_true", help="Also run EasyEDA Pro 3, Standard and binary Altium projects"
+        "--formats",
+        action="store_true",
+        help="Also run EasyEDA Pro 1, Pro 3, Standard and binary Altium projects",
     )
     args = p.parse_args()
     verify(args.executable, args.dest, args.repeat, args.formats)
