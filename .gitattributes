@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.ico binary
+*.elf binary
+*.bin binary
+*.zip binary
+*.PcbDoc binary
+*.epro binary
+*.epro2 binary
+# Imported sample fingerprints must not depend on the checkout platform.
+examples/signals/*.cir -text whitespace=cr-at-eol
+examples/signals/*.csv -text whitespace=cr-at-eol
