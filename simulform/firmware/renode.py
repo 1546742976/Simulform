@@ -129,11 +129,18 @@ simulform
 quit
 """
         (wd / "case.resc").write_text(commands, encoding="ascii")
+        # Renode resolves relative history paths inside its installation.
+        # Keep the monitor's history private to this run, even on read-only hosts.
+        config = wd / "offline.config"
+        history = wd.resolve() / "monitor.history"
+        config.write_text(f"[general]\nhistory-path = {history}\n", encoding="utf8")
         tail = run_worker(
-            [exe, "--config", wd / "offline.config", "--disable-gui", "--plain", "--console", "case.resc"],
+            [exe, "--config", config, "--disable-gui", "--plain", "--console", "case.resc"],
             wd,
             cancel,
-            timeout=160,
+            # A short check exceeded 160 s on a loaded Debian VM. Allow for
+            # Renode's cold start within one deadline for the entire process.
+            timeout=300,
             extra_env={"SIMULFORM_TRACE_PATH": str(wd / "timeline.txt")},
         )
         return read_timeline(wd / "timeline.txt", until, tail)

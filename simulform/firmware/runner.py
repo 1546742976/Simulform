@@ -35,12 +35,22 @@ def run_worker(argv, folder, cancel, timeout=60, extra_env=None):
         except OSError as e:
             raise DesignError(f"无法启动固件模拟器，检查安装位置和系统库。{e}") from e
         try:
-            while p.poll() is None:
+            while True:
                 check_abort(cancel)
-                if time.monotonic() - start > timeout or log.stat().st_size > 8_000_000:
-                    raise DesignError("固件联调超时或产生大量日志，请缩短实验时间并检查平台和固件")
+                finished = p.poll() is not None
+                # Include a final burst of output just before the process exited.
+                if os.fstat(out.fileno()).st_size > 8_000_000:
+                    raise DesignError("固件模拟器日志超过 8 MB，请检查平台配置和固件是否反复报错或打印")
+                if finished:
+                    break
+                remaining = timeout - (time.monotonic() - start)
+                if remaining <= 0:
+                    raise DesignError(
+                        f"固件联调超时（上限 {timeout:g} 秒，含模拟器启动）。"
+                        "请降低系统负载后重试，或缩短仿真时长。"
+                    )
                 try:
-                    p.wait(0.06)
+                    p.wait(min(0.06, remaining))
                 except subprocess.TimeoutExpired:
                     pass
         finally:
