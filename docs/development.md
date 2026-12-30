@@ -115,6 +115,10 @@ python -m scripts.checksums
 
 信号复核命令为 `python3 -m scripts.verify_signals /path/to/Simulform/simulform output/linux-verification`。可用 `xvfb-run -a` 启动虚拟屏幕。脚本运行 42 个内置实验，检查示波器、眼图、史密斯图和天线方向图，还会复算分压网表、板上总线、高速走线、网络文件、两种格式的贴片板和 I²C 多工况。校验程序会忽略开发环境配置的求解器路径，并写出 `signals-verified.json`。
 
+跨平台复核时，先用 `--version` 记录解压出的程序版本。桌面端也可在「分析工具 → 仿真组件与自检」查看。板级测试的 `verified.json` 和信号测试的 `signals-verified.json` 从同一份程序读取版本号，逐项对照结果文件。两个脚本都使用去除开发工具路径的子进程环境。每次复核使用新的输出目录。
+
+完整的源码回归可设置 `SIMULFORM_TEST_PICSIMLAB=1` 和 `SIMULFORM_TEST_OPENEMS=1`，同时设置对应模拟器路径并准备上文的外部样板。没有外部模拟器或专用验证样板时，部分测试会跳过。使用 `python -m pytest -ra` 查看缺项。
+
 ## 固件与实验预览
 
 [固件入门](firmware.md)给出可选外部模拟器版本和安装方法。自备 Zig 0.14.1 与 Espressif 的 `esp-13.2.0_20230928` Xtensa 工具链可复编示例。下例在项目根目录进行，路径按实际工具位置填写。`--check` 会逐字节校验重新生成的映像，保留原文件。

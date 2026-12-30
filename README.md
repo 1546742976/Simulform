@@ -2,11 +2,15 @@
 
 在 Windows 和 Linux 桌面上，打开 PCB、选定电源和负载、比较多组工况，也能从板上选取走线和器件，查看电压、电流和通信波形。计算在本地完成，原板图只读。
 
+[下载 Windows x64 和 Linux x86-64 便携版](https://github.com/1546742976/Simulform/releases/latest) · [中文快速入门](docs/quickstart.md) · [测试记录](docs/validation.md)
+
 ![双路供电板与工况对比](docs/desktop.png)
 
 ## 第一次运行
 
-Windows 解压整个压缩包，双击 `Simulform.exe`。Linux x86-64 解压后执行 `./simulform`。演示板会自动跑空载、额定和满载三种工况。单击「满载」，再选「压降」「电流密度」或「温升」查看分布。
+在发布页的 Assets 中选择对应系统的文件。Windows 解压 `windows-x64.zip` 结尾的压缩包，在 `Simulform` 目录中双击 `Simulform.exe`。Linux 解压 `linux-x86_64.tar.gz` 结尾的压缩包，在 `Simulform` 目录中执行 `./simulform`。两种便携版都含 ngspice，无需安装 Python。
+
+演示板会自动跑空载、额定和满载三种工况。单击「满载」，再选「压降」「电流密度」或「温升」查看分布。
 
 - [中文快速入门](docs/quickstart.md) 说明打开板图、配置回路、保存工程和导出结果的方法。
 - [信号与电路入门](docs/signals.md) 说明如何看波形、比较上拉电阻、导入网表和对照示波器数据。
@@ -21,7 +25,7 @@ Windows 解压整个压缩包，双击 `Simulform.exe`。Linux x86-64 解压后�
 
 | 功能 | 入口和范围 |
 |---|---|
-| 立创 EDA 专业版 | `.epro`、`.epro2`、`.epcb2`、带关联文档的 `.eprj3` 工程。可选择多板工程中的一块，见[立创样板对照](docs/easyeda.md) |
+| 立创 EDA 专业版 | `.epro`、`.epro2`、`.epcb2`、带关联文档的 `.eprj3` 工程。可选择多板工程中的一块，见[立创样板对照](docs/easyeda.md)和[旧版八层板复核](docs/easyeda-legacy.md) |
 | Altium Designer | ASCII 或二进制 `.PcbDoc`，含本地板图引用的 `.PrjPcb`，见[二进制板对照](docs/ad-binary.md) |
 | 立创 EDA 标准版 | PCB JSON 和含板图的 ZIP，已核对公开样板的两种入口和回路压降 |
 | 分析 | 单个直流电源、多个恒流负载、供电和回流、串联电阻、过孔电流、铜损、等效稳态板温 |
