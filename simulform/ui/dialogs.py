@@ -1,0 +1,306 @@
+"""Pin groups and editable per-case material, series and thermal parameters."""
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QComboBox,
+    QDialog,
+    QGridLayout,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
+    QTableWidgetItem,
+    QTabWidget,
+)
+
+from ..board import DesignError
+from ..scenario import Heat, Link, Scenario, bounded
+from .style import btn, fill_table, label, layout, pane, row, table
+
+
+def footer(l, dialog, ok="确定"):
+    row(l, None, btn("取消", fn=dialog.reject), btn(ok, fn=dialog.accept, style="primary"))
+
+
+class Pins(QDialog):
+    def __init__(self, parent, board, current, name):
+        super().__init__(parent)
+        self.setWindowTitle(name + " · 选择焊盘")
+        self.board = board
+        self.resize(500, 560)
+        self.selected = {board.pad(i).ident for i in current}
+        l = layout(self, margin=16, spacing=10)
+        l.addWidget(label(name, "title"))
+        self.filter = QLineEdit()
+        self.filter.setPlaceholderText("搜索元件、引脚或网络")
+        self.count = label("", "sub")
+        row(l, (self.filter, 1), btn("清空", fn=self.clear))
+        self.list = QListWidget()
+        l.addWidget(self.list, 1)
+        l.addWidget(self.count)
+        self.items = []
+        for p in sorted(board.pads, key=lambda p: (p.ref.casefold(), p.number)):
+            if not p.net or not p.layers:
+                continue
+            k = "通孔" if len(p.layers) > 1 else f"L{p.layers[0] + 1}"
+            item = QListWidgetItem(f"{p.name}    ·    {p.net}    ·    {k}")
+            item.setData(Qt.UserRole, p.ident)
+            item.setCheckState(Qt.Checked if p.ident in self.selected else Qt.Unchecked)
+            item.setToolTip(f"{p.ident}   ({p.pos[0]:.3f}, {p.pos[1]:.3f}) mm")
+            self.list.addItem(item)
+            self.items.append(item)
+        self.filter.textChanged.connect(self.filter_items)
+        self.list.itemChanged.connect(self.changed)
+        self.list.itemDoubleClicked.connect(self.only)
+        self.refresh()
+        footer(l, self, "使用所选焊盘")
+
+    def filter_items(self, text):
+        for item in self.items:
+            item.setHidden(text.casefold() not in item.text().casefold())
+
+    def clear(self):
+        for i in self.items:
+            i.setCheckState(Qt.Unchecked)
+        self.selected.clear()
+        self.refresh()
+
+    def changed(self, item):
+        key = item.data(Qt.UserRole)
+        if item.checkState() == Qt.Checked:
+            self.selected.add(key)
+        else:
+            self.selected.discard(key)
+        self.refresh()
+
+    def refresh(self):
+        names = [self.board.by_id[s].name for s in sorted(self.selected)]
+        self.count.setText(
+            f"已选 {len(names)} 个  ·  "
+            + ("、".join(names[:5]) if names else "双击单选，勾选可组合多个引脚")
+        )
+
+    def only(self, item):
+        self.selected = {item.data(Qt.UserRole)}
+        self.accept()
+
+    def accept(self):
+        if len({self.board.by_id[i].net for i in self.selected}) > 1:
+            QMessageBox.warning(self, "端子冲突", "同一组端子只能包含一个网络。跨网络连接请设置串联器件。")
+            return
+        super().accept()
+
+
+def edit_table(headers, values):
+    t = table(headers)
+    t.setEditTriggers(QAbstractItemView.AllEditTriggers)
+    fill_table(t, values)
+    return t
+
+
+def table_controls(l, t, defaults):
+    def add():
+        n = t.rowCount()
+        t.insertRow(n)
+        for j, value in enumerate(defaults):
+            t.setItem(n, j, QTableWidgetItem(value))
+        t.setCurrentCell(n, 0)
+        t.editItem(t.item(n, 0))
+
+    def remove():
+        if t.currentRow() >= 0:
+            t.removeRow(t.currentRow())
+
+    row(l, btn("添加", "plus", add), btn("删除所选", "trash", remove), None)
+
+
+def optional_number(x):
+    return "" if x is None else f"{x:.9g}"
+
+
+def numeric(text):
+    return float(text.strip()) if text.strip() else None
+
+
+def contents(t):
+    return [
+        [t.item(i, j).text().strip() if t.item(i, j) else "" for j in range(t.columnCount())]
+        for i in range(t.rowCount())
+    ]
+
+
+class Options(QDialog):
+    def __init__(self, parent, board, scenario):
+        super().__init__(parent)
+        self.b = board
+        self.case = Scenario.from_dict(scenario.data())
+        cfg = self.case.settings
+        self.resize(690, 590)
+        self.setWindowTitle("工况参数 · " + self.case.name)
+        l = layout(self, margin=14)
+        tabs = QTabWidget()
+        self.tabs = tabs
+        l.addWidget(tabs, 1)
+
+        def page(title):
+            w = pane()
+            tabs.addTab(w, title)
+            return layout(w, margin=15, spacing=10)
+
+        self.inputs = {}
+
+        def inputs(layout_, entries):
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(10)
+            grid.setVerticalSpacing(8)
+            for i, (key, title, example) in enumerate(entries):
+                pos = i // 2
+                col = i % 2 * 2
+                grid.addWidget(label(title), pos, col)
+                box = QLineEdit(optional_number(getattr(cfg, key)))
+                box.setPlaceholderText(example)
+                box.setToolTip(title)
+                grid.addWidget(box, pos, col + 1)
+                self.inputs[key] = box
+            layout_.addLayout(grid)
+
+        main = page("层叠与材料")
+        inputs(
+            main,
+            [
+                ("mesh_mm", "电网格步长 mm", "0.45"),
+                ("board_mm", "板厚 mm", "缺少层叠时 1.6"),
+                ("plating_um", "孔铜厚 µm", "参考 20"),
+                ("rho20", "20 °C 铜电阻率 Ω·m", "1.724e-8"),
+                ("tcr", "温度系数 1/°C", "0.00393"),
+                ("temperature_c", "温度 °C", "20"),
+            ],
+        )
+        main.addWidget(label("铜厚、介质厚度留空时读取原文件。过孔孔径按成品孔处理。", "sub", True))
+
+        def cell(values, i):
+            return optional_number(values[i]) if i < len(values) else ""
+
+        self.stack = edit_table(
+            ["铜层", "原铜厚 µm", "改为 µm", "原层间距 mm", "改为 mm"],
+            [
+                [
+                    f"L{i + 1}  " + q.name,
+                    optional_number(q.copper_um) or "未知",
+                    cell(cfg.copper_um, i),
+                    optional_number(q.dielectric_mm) or "—",
+                    cell(cfg.gaps_mm, i),
+                ]
+                for i, q in enumerate(board.layers)
+            ],
+        )
+        for i in range(self.stack.rowCount()):
+            for j in (0, 1, 3):
+                item = self.stack.item(i, j)
+                item.setFlags(item.flags() & ~Qt.ItemIsEditable)
+        self.stack.item(self.stack.rowCount() - 1, 4).setFlags(Qt.NoItemFlags)
+        main.addWidget(self.stack, 1)
+        main.addWidget(
+            label("精确模式要求补齐缺项，还会将网格步长翻倍复算一次，报告两次压降差。", "sub", True)
+        )
+
+        thermal = page("温升与热源")
+        self.air = QComboBox()
+        self.air.addItems(["自然对流", "强制风冷", "自定义"])
+        self.air.setCurrentText(cfg.airflow)
+        row(thermal, "散热条件", self.air, None, btn("填入参考换热系数", fn=self.apply_airflow))
+        inputs(
+            thermal,
+            [
+                ("thermal_mm", "热网格步长 mm", "1"),
+                ("tolerance_c", "收敛温差 °C", "0.02"),
+                ("h_top", "顶面换热 W/(m²·K)", "10"),
+                ("h_bottom", "底面换热 W/(m²·K)", "10"),
+                ("k_board", "基板导热 W/(m·K)", "0.3"),
+                ("k_copper", "铜导热 W/(m·K)", "390"),
+            ],
+        )
+        thermal.addWidget(
+            label(
+                "环境温度使用材料页的温度。器件功耗按焊盘包络分摊，串联电阻的损耗已自动计入。", "sub", True
+            )
+        )
+        self.heat = edit_table(["器件位号", "额外发热 W"], [[x.ref, x.watts] for x in self.case.heat])
+        thermal.addWidget(self.heat, 1)
+        table_controls(thermal, self.heat, ["", "0.1"])
+
+        links = page("串联器件")
+        links.addWidget(
+            label("用真实电阻连接两个网络。例如 R9 两端填 R9.1 和 R9.2，阻值单位为毫欧。", "sub", True)
+        )
+        self.links = edit_table(
+            ["名称", "首端焊盘", "末端焊盘", "电阻 mΩ"],
+            [[x.name, board.pad(x.a).name, board.pad(x.b).name, x.ohms * 1000] for x in self.case.links],
+        )
+        links.addWidget(self.links)
+        table_controls(links, self.links, ["", "", "", ""])
+        probes = page("测点")
+        self.probe_list = QListWidget()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("搜索焊盘或网络")
+        probes.addWidget(self.search)
+        probes.addWidget(self.probe_list, 1)
+        probes.addWidget(label("电源和负载端自动记录。其他测点需位于本工况已求解的铜面。", "sub", True))
+        requested = {board.pad(i).ident for i in self.case.probes}
+        for p in board.pads:
+            if not p.net:
+                continue
+            item = QListWidgetItem(f"{p.name}   ·   {p.net}")
+            item.setCheckState(Qt.Checked if p.ident in requested else Qt.Unchecked)
+            item.setData(Qt.UserRole, p.ident)
+            self.probe_list.addItem(item)
+        self.search.textChanged.connect(self.filter_pads)
+        footer(l, self, "应用配置")
+
+    def filter_pads(self, s):
+        for i in range(self.probe_list.count()):
+            item = self.probe_list.item(i)
+            item.setHidden(s.casefold() not in item.text().casefold())
+
+    def apply_airflow(self):
+        for key, val in zip(("h_top", "h_bottom"), [(10, 10), (40, 25), ("", "")][self.air.currentIndex()]):
+            self.inputs[key].setText(str(val))
+
+    def accept(self):
+        try:
+            c = Scenario.from_dict(self.case.data())
+            for k, w in self.inputs.items():
+                x = numeric(w.text())
+                if x is None and k in ("temperature_c", "thermal_mm", "mesh_mm", "tolerance_c"):
+                    raise DesignError(w.toolTip() + " 不能为空")
+                setattr(c.settings, k, x)
+            data = contents(self.stack)
+            c.settings.copper_um = [numeric(r[2]) for r in data]
+            c.settings.gaps_mm = [numeric(r[4]) for r in data[:-1]]
+            c.settings.airflow = self.air.currentText()
+            c.links = [
+                Link(n, self.b.pad(a).ident, self.b.pad(b).ident, float(r) / 1000)
+                for n, a, b, r in contents(self.links)
+            ]
+            c.heat = [Heat(name, float(watts)) for name, watts in contents(self.heat)]
+            c.probes = [
+                p.data(Qt.UserRole)
+                for i in range(self.probe_list.count())
+                if (p := self.probe_list.item(i)).checkState() == Qt.Checked
+            ]
+            for q in c.heat:
+                if q.ref not in {x.ref for x in self.b.components}:
+                    raise DesignError("未知发热器件 " + q.ref)
+                bounded(q.watts, "发热功率", 0, 1e6)
+            for q in c.links:
+                bounded(q.ohms, "电阻", 1e-9, 1e12)
+            for k, w in self.inputs.items():
+                v = getattr(c.settings, k)
+                if v is not None:
+                    bounded(v, w.toolTip(), -100 if k == "temperature_c" else 0, 1.0e6)
+            self.case = c
+        except (ValueError, IndexError, KeyError) as e:
+            QMessageBox.warning(self, "请检查输入", str(e))
+            return
+        super().accept()

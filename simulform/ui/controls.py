@@ -1,0 +1,330 @@
+"""Operating-condition editor with direct board picking and named pad groups."""
+
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QFrame,
+    QInputDialog,
+    QMessageBox,
+    QScrollArea,
+    QSizePolicy,
+)
+
+from ..board import Pad
+from ..scenario import Load, Scenario
+from .dialogs import Options, Pins
+from .inspector import Readings
+from .style import btn, divider, glyph, label, layout, number, pane, row
+
+
+class Editor(QFrame):
+    changed = Signal()
+    selected = Signal(int)
+    reordered = Signal()
+    hint = Signal(str)
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("pane")
+        self.setMinimumWidth(298)
+        self.setMaximumWidth(420)
+        self.project = None
+        self.active = False
+        self.picking = None
+        self.pin_widgets = {}
+        main = layout(self, spacing=0)
+        title = layout(margin=(16, 12, 16, 12), spacing=9)
+        main.addLayout(title)
+        self.status = label("就绪", "state")
+        self.status.setAccessibleName("当前计算状态")
+        row(title, glyph("tune", "teal", 18), label("工况设置", "title"), None, self.status)
+        self.cases = QComboBox()
+        self.cases.setMinimumContentsLength(5)
+        self.cases.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.cases.setAccessibleName("选择工况")
+        self.cases.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.cases.currentIndexChanged.connect(self.switch_case)
+        row(
+            title,
+            (self.cases, 1),
+            btn("", "edit", self.rename, "tool", "重命名工况"),
+            btn("", "copy", self.duplicate, "tool", "复制当前工况"),
+            btn("", "trash", self.remove_case, "tool", "删除当前工况"),
+            spacing=3,
+        )
+        self.scroll = scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        body = pane()
+        self.body_layout = l = layout(body, margin=(16, 0, 16, 10), spacing=8)
+        scroll.setWidget(body)
+        main.addWidget(scroll, 1)
+        self.readings = Readings()
+        l.addWidget(self.readings)
+        l.addSpacing(2)
+        self.volt = number(5.0, 0.0001, 1e5, "  V", 4, 0.1)
+        self.volt.setMaximumWidth(126)
+        self.volt.setAccessibleName("电源电压，伏")
+        row(l, glyph("power", "teal"), label("电源", "heading"), None, self.volt)
+        self.pin_row(l, "source", "positive", "正端")
+        self.pin_row(l, "source", "negative", "回流")
+        l.addSpacing(3)
+        l.addWidget(divider())
+        self.loads = QComboBox()
+        self.loads.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.loads.setMinimumContentsLength(4)
+        self.loads.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.loads.setAccessibleName("选择负载")
+        row(
+            l,
+            glyph("chip", "teal"),
+            label("负载", "heading"),
+            None,
+            btn("", "plus", self.add_load, "mini", "增加负载"),
+            btn("", "minus", self.remove_load, "mini", "删除负载"),
+            btn("", "edit", self.rename_load, "mini", "重命名负载"),
+        )
+        self.amps = number(0.0, 0.0, 1.0e5, "  A", 4, 0.1)
+        self.amps.setMaximumWidth(112)
+        self.amps.setToolTip("所选支路的恒流负载")
+        self.amps.setAccessibleName("负载电流，安")
+        row(l, (self.loads, 1), self.amps)
+        self.pin_row(l, "load", "positive", "正端")
+        self.pin_row(l, "load", "negative", "回流")
+        self.method = QComboBox()
+        self.method.addItems(["同组等电位", "按引脚均分"])
+        self.method.setAccessibleName("多脚分流方式")
+        row(l, label("多脚分流", "sub"), None, self.method)
+        l.addSpacing(3)
+        l.addWidget(divider())
+        self.precision = QComboBox()
+        self.precision.setAccessibleName("仿真精度")
+        self.precision.addItems(["快速估算", "精确仿真"])
+        self.thermal = QCheckBox("稳态温升")
+        row(l, self.precision, None, self.thermal)
+        self.details = btn(
+            "层叠、散热、串联器件与测点", "gear", self.options, "", "编辑层叠和散热参数、串联器件与测点"
+        )
+        l.addWidget(self.details)
+        self.note = label("", "sub", True)
+        l.addWidget(self.note)
+        l.addStretch()
+        foot = layout(margin=(14, 8, 14, 12))
+        main.addLayout(foot)
+        main.insertWidget(main.count() - 1, divider())
+        self.run = btn("运行当前工况    F5", "play", style="secondary", tip="只运行选中的工况  F5")
+        foot.addWidget(self.run)
+        self.volt.valueChanged.connect(self.update_values)
+        self.amps.valueChanged.connect(self.update_values)
+        self.loads.currentIndexChanged.connect(self.switch_load)
+        self.method.currentIndexChanged.connect(self.update_values)
+        self.precision.currentIndexChanged.connect(self.update_values)
+        self.thermal.toggled.connect(self.update_values)
+
+    def resizeEvent(self, event):
+        compact = event.size().height() < 736
+        self.readings.adapt(compact)
+        self.body_layout.setSpacing(4 if compact else 8)
+        self.note.setVisible(not compact or bool(self.picking))
+        super().resizeEvent(event)
+
+    def pin_row(self, l, mode, side, title):
+        key = (mode, side)
+        b = btn("选择焊盘", fn=lambda: self.choose(key), style="select")
+        b.setMinimumWidth(55)
+        b.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        aim = btn("", "pins", lambda: self.aim(key), "flat", "从板图点选" + title)
+        aim.setCheckable(True)
+        self.pin_widgets[key] = (b, aim)
+        prefix = "电源" if mode == "source" else "负载"
+        b.setAccessibleName("选择" + prefix + title + "焊盘")
+        aim.setAccessibleName("在图上选取" + prefix + title)
+        name = label(title, "sub")
+        name.setMinimumWidth(28)
+        row(l, name, (b, 1), aim, spacing=6)
+
+    def target(self, mode):
+        return (
+            self.project.case.source
+            if mode == "source"
+            else self.project.case.loads[self.loads.currentIndex()]
+        )
+
+    def choose(self, key):
+        self.cancel_pick()
+        mode, side = key
+        obj = self.target(mode)
+        name = ("电源" if mode == "source" else "负载") + ("正端" if side == "positive" else "回流")
+        dialog = Pins(self, self.project.board, getattr(obj, side), name)
+        if dialog.exec() == QDialog.Accepted:
+            setattr(obj, side, tuple(sorted(dialog.selected)))
+            self.update_pins()
+            self.changed.emit()
+
+    def cancel_pick(self):
+        self.picking = None
+        for b, aim in self.pin_widgets.values():
+            aim.setChecked(False)
+        self.note.setText("点击端子多选，或用准星在板上取点。")
+        self.note.setVisible(not self.readings.compact)
+
+    def aim(self, key):
+        enabled = self.pin_widgets[key][1].isChecked()
+        self.cancel_pick()
+        if enabled:
+            self.picking = key
+            self.note.show()
+            self.pin_widgets[key][1].setChecked(True)
+            self.note.setText("请在板图上单击一个焊盘。按 Esc 取消。")
+            self.hint.emit(self.note.text())
+
+    def pick(self, p):
+        if not self.picking:
+            return
+        if not isinstance(p, Pad) or not p.net:
+            self.hint.emit("请选择带网络的焊盘")
+            return
+        mode, side = self.picking
+        setattr(self.target(mode), side, (p.ident,))
+        self.cancel_pick()
+        self.update_pins()
+        self.changed.emit()
+
+    def update_pins(self):
+        b = self.project.board
+        for (mode, side), (w, _) in self.pin_widgets.items():
+            pins = getattr(self.target(mode), side)
+            pads = [b.pad(i) for i in pins]
+            txt = "选择焊盘"
+            if pads:
+                txt = (
+                    pads[0].name
+                    + (" +" + str(len(pads) - 1) if len(pads) > 1 else "")
+                    + "  ·  "
+                    + pads[0].net
+                )
+            w.setText(w.fontMetrics().elidedText(txt, Qt.ElideRight, max(120, w.width() - 18)))
+            w.setToolTip("、".join(p.name + " / " + p.net for p in pads) or "选择一个或多个焊盘")
+
+    def load(self, project):
+        self.active = False
+        self.project = project
+        self.cases.clear()
+        self.cases.addItems([c.name for c in project.cases])
+        self.cases.setCurrentIndex(project.index)
+        self.active = True
+        self.switch_case(project.index)
+
+    def switch_case(self, index):
+        if not self.active or index < 0:
+            return
+        self.active = False
+        self.project.index = index
+        c = self.project.case
+        self.volt.setValue(c.source.volts)
+        self.precision.setCurrentIndex(int(c.settings.precise))
+        self.thermal.setChecked(c.settings.thermal)
+        self.loads.clear()
+        self.loads.addItems([q.name for q in c.loads])
+        self.active = True
+        self.switch_load(0)
+        self.selected.emit(index)
+
+    def switch_load(self, index):
+        if not self.active or index < 0:
+            return
+        self.active = False
+        self.cancel_pick()
+        with QSignalBlocker(self.loads):
+            self.loads.setCurrentIndex(index)
+        q = self.project.case.loads[index]
+        self.amps.setValue(q.amps)
+        self.method.setCurrentIndex(int(q.distribution == "equal"))
+        self.update_pins()
+        self.active = True
+
+    def update_values(self, *args):
+        if not self.active:
+            return
+        c = self.project.case
+        c.source.volts = self.volt.value()
+        c.settings.precise = self.precision.currentIndex() == 1
+        c.settings.thermal = self.thermal.isChecked()
+        q = self.target("load")
+        q.amps = self.amps.value()
+        q.distribution = ["bonded", "equal"][self.method.currentIndex()]
+        self.changed.emit()
+
+    def duplicate(self):
+        p = self.project
+        if len(p.cases) >= 100:
+            self.hint.emit("每个工程最多保存 100 个工况")
+            return
+        c = Scenario.from_dict(p.case.data())
+        c.name = c.name + " · 副本"
+        while c.name in {q.name for q in p.cases}:
+            c.name += " 2"
+        p.index = len(p.cases)
+        p.cases.append(c)
+        self.load(p)
+        self.changed.emit()
+
+    def rename(self):
+        text, ok = QInputDialog.getText(self, "工况名称", "名称", text=self.project.case.name)
+        if ok and text.strip() and text.strip() != self.project.case.name:
+            if text.strip() in {c.name for c in self.project.cases}:
+                QMessageBox.warning(self, "名称重复", "请使用不同的工况名")
+                return
+            self.project.case.name = text.strip()
+            self.cases.setItemText(self.project.index, text.strip())
+            self.changed.emit()
+
+    def remove_case(self):
+        p = self.project
+        if len(p.cases) < 2:
+            self.hint.emit("请保留至少一个工况")
+            return
+        p.cases.pop(p.index)
+        p.index = min(len(p.cases) - 1, p.index)
+        self.reordered.emit()
+        self.load(p)
+        self.changed.emit()
+
+    def add_load(self):
+        c = self.project.case
+        name, ok = QInputDialog.getText(self, "增加负载", "负载名称", text=f"支路 {len(c.loads) + 1}")
+        if ok and name.strip() and name.strip() not in {q.name for q in c.loads}:
+            c.loads.append(Load(name.strip(), (), (), 0.0))
+            self.loads.addItem(name.strip())
+            self.loads.setCurrentIndex(len(c.loads) - 1)
+            self.changed.emit()
+
+    def rename_load(self):
+        q = self.target("load")
+        text, ok = QInputDialog.getText(self, "负载名称", "名称", text=q.name)
+        if ok and text.strip() and text.strip() != q.name:
+            if text.strip() in {v.name for v in self.project.case.loads}:
+                QMessageBox.warning(self, "名称重复", "请使用不同的负载名")
+                return
+            q.name = text.strip()
+            self.loads.setItemText(self.loads.currentIndex(), q.name)
+            self.changed.emit()
+
+    def remove_load(self):
+        c = self.project.case
+        if len(c.loads) == 1:
+            self.hint.emit("请保留至少一个负载，空载可设为 0 A")
+            return
+        i = self.loads.currentIndex()
+        c.loads.pop(i)
+        self.loads.removeItem(i)
+        self.switch_load(self.loads.currentIndex())
+        self.changed.emit()
+
+    def options(self):
+        d = Options(self, self.project.board, self.project.case)
+        if d.exec() == QDialog.Accepted:
+            self.project.cases[self.project.index] = d.case
+            self.changed.emit()

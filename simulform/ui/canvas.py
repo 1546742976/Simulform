@@ -1,0 +1,627 @@
+"""Interactive board viewport. The original model remains in Cartesian coordinates."""
+
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+
+import shapely as sh
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPolygonF,
+    QTransform,
+)
+from PySide6.QtWidgets import QWidget
+
+from ..board import Pad, Via
+from .field import STOPS, TITLES, field_image
+
+LAYER_COLORS = ["#3dc2a1", "#9c83e8", "#56acff", "#e28c57", "#ec6c87", "#80b9c3", "#b1c96a", "#4391cc"]
+
+
+def path(geom):
+    p = QPainterPath()
+    for poly in sh.get_parts(geom):
+        if poly.geom_type != "Polygon":
+            continue
+        for ring in [poly.exterior, *poly.interiors]:
+            p.addPolygon(QPolygonF([QPointF(float(x), float(y)) for x, y in ring.coords]))
+            p.closeSubpath()
+    return p
+
+
+def rect(g):
+    a, b, c, d = g.bounds
+    return QRectF(a, b, c - a, d - b)
+
+
+def pen(color, width):
+    return QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+
+
+def linestring(points):
+    q = QPainterPath()
+    if points:
+        q.moveTo(*points[0])
+        for pt in points[1:]:
+            q.lineTo(*pt)
+    return q
+
+
+class Canvas(QWidget):
+    picked = Signal(object)
+    info = Signal(str)
+    zoomChanged = Signal(int)
+    viewChanged = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.board = None
+        self.scale = 1.0
+        self.center = QPointF(0.0, 0.0)
+        self.flipped = False
+        self.fit_mode = True
+        self.tags = True
+        self.peak = None
+        self.selected = None
+        self.highlight = ""
+        self.visible = set()
+        self.layer = 0
+        self.run = None
+        self.kind = ""
+        self.overlay = None
+        self.drag = None
+        self.dragged = False
+        self.setMinimumSize(320, 245)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setCursor(Qt.CrossCursor)
+
+    def set_board(self, board):
+        self.board = board
+        self.run = None
+        self.kind = ""
+        self.overlay = None
+        self.highlight = ""
+        self.selected = None
+        self.flipped = False
+        self.layer = 0
+        self.visible = {0}
+        self.edge = path(board.outline)
+        self.cutouts = path(sh.union_all(board.holes))
+        self.regions = defaultdict(list)
+        self.tracks = defaultdict(list)
+        self.silk = defaultdict(list)
+        self.pads = []
+        self.holes = []
+        self.net_names = defaultdict(list)
+        self.objects = []
+        hit = []
+        bounds = defaultdict(list)
+        for t in board.traces:
+            self.tracks[t.layer].append((t, linestring(t.points)))
+            if len(t.points) > 1:
+                self.objects.append(t)
+                hit.append(sh.LineString(t.points).buffer(t.width / 2, quad_segs=3))
+        for r in board.regions:
+            self.regions[r.layer].append((r, path(r.geometry)))
+            hit.append(r.geometry)
+            self.objects.append(r)
+        for s in board.silk:
+            self.silk[s.layer].append((s.width, linestring(s.points)))
+        for obj in [*board.pads, *board.vias]:
+            outer = (
+                obj.outer()
+                if isinstance(obj, Pad)
+                else sh.Point(obj.pos).buffer(obj.diameter / 2, quad_segs=10)
+            )
+            self.pads.append((obj, path(outer)))
+            if isinstance(obj, Pad):
+                bounds[obj.ref].append(outer)
+            if obj.drill:
+                self.holes.append((obj, path(obj.hole())))
+            self.objects.append(obj)
+            hit.append(outer)
+        self.boxes = {ref: rect(sh.union_all(shapes)) for ref, shapes in bounds.items() if ref}
+        self.tree = sh.STRtree(hit)
+        self.ref_order = sorted(
+            board.components, key=lambda c: not c.ref.upper().startswith(("U", "J", "P", "IC"))
+        )
+        self.dense = len(self.ref_order) > 30
+        self.fit()
+
+    def set_run(self, run):
+        if self.run is not run:
+            self.peak = None
+        self.run = run
+        self.set_field(self.kind if run else "")
+
+    def set_field(self, kind):
+        self.kind = kind if self.run else ""
+        self.overlay = field_image(self.board, self.run, self.kind, self.layer) if self.kind else None
+        self.update()
+
+    def set_layer(self, k, solitary=True):
+        self.layer = k
+        if solitary:
+            self.visible = {k}
+        self.visible.add(k)
+        self.set_field(self.kind)
+
+    def flip(self):
+        self.flipped = not self.flipped
+        self.set_layer(len(self.board.layers) - 1 - self.layer)
+        self.viewChanged.emit()
+
+    def fit_scale(self):
+        w, h = self.board.size
+        return max(0.001, min((self.width() - 66) / w, (self.height() - 80) / h))
+
+    def fit(self):
+        if not self.board:
+            return
+        self.center = rect(self.board.outline).center()
+        self.scale = self.fit_scale()
+        self.fit_mode = True
+        self.peak = None
+        self.zoomChanged.emit(100)
+        self.update()
+
+    def resizeEvent(self, event):
+        if self.fit_mode:
+            self.fit()
+        super().resizeEvent(event)
+
+    def transform(self):
+        t = QTransform()
+        t.translate(self.width() / 2, self.height() / 2)
+        t.scale(-self.scale if self.flipped else self.scale, -self.scale)
+        t.translate(-self.center.x(), -self.center.y())
+        return t
+
+    def xy(self, screen):
+        return self.transform().inverted()[0].map(screen)
+
+    def zoom(self, factor, anchor=None):
+        if not self.board:
+            return
+        if anchor is None:
+            anchor = QPointF(self.width() / 2, self.height() / 2)
+        p = self.xy(anchor)
+        base = self.fit_scale()
+        self.scale = max(base * 0.2, min(base * 200, self.scale * factor))
+        self.center += p - self.xy(anchor)
+        self.fit_mode = False
+        self.zoomChanged.emit(round(100 * self.scale / base))
+        self.update()
+
+    def focus_at(self, pos, layer=None, net="", zoom=3.0):
+        if layer is not None:
+            self.set_layer(layer)
+        self.highlight = net
+        self.center = QPointF(*pos)
+        self.scale = max(self.scale, self.fit_scale() * zoom)
+        self.fit_mode = False
+        self.zoomChanged.emit(round(self.scale / self.fit_scale() * 100))
+        self.viewChanged.emit()
+        self.update()
+
+    def hit(self, point):
+        p = sh.Point(point.x(), point.y())
+        matches = []
+        for i in self.tree.query(p, predicate="dwithin", distance=3 / self.scale):
+            obj = self.objects[i]
+            layers = obj.layers if isinstance(obj, (Pad, Via)) else (obj.layer,)
+            if not self.visible.intersection(layers):
+                continue
+            priority = (
+                0
+                if isinstance(obj, Pad)
+                else 1
+                if isinstance(obj, Via)
+                else 2
+                if hasattr(obj, "width")
+                else 3
+            )
+            d = self.tree.geometries[i].distance(p)
+            matches.append((int(self.layer not in layers), int(d > 0), priority, d, int(i)))
+        return self.objects[min(matches)[-1]] if matches else None
+
+    def wheelEvent(self, event):
+        self.zoom(1.23 ** (event.angleDelta().y() / 120), event.position())
+        event.accept()
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.fit()
+
+    def mousePressEvent(self, event):
+        if not self.board:
+            return
+        if event.button() in (Qt.LeftButton, Qt.MiddleButton):
+            self.drag = event.position()
+            self.dragged = False
+        elif event.button() == Qt.RightButton:
+            self.highlight = ""
+            self.selected = None
+            self.picked.emit(None)
+            self.update()
+
+    def mouseReleaseEvent(self, event):
+        if self.drag is not None and not self.dragged and event.button() == Qt.LeftButton:
+            obj = self.hit(self.xy(event.position()))
+            self.selected = obj
+            self.highlight = obj.net if obj else ""
+            self.picked.emit(obj)
+            self.update()
+        self.drag = None
+        self.setCursor(Qt.CrossCursor)
+
+    def mouseMoveEvent(self, event):
+        if not self.board:
+            return
+        pt = self.xy(event.position())
+        if self.drag is not None and (self.dragged or (event.position() - self.drag).manhattanLength() > 3):
+            self.dragged = True
+            self.setCursor(Qt.ClosedHandCursor)
+            self.center += self.xy(self.drag) - pt
+            self.drag = event.position()
+            self.fit_mode = False
+            self.update()
+            return
+        x, y = pt.x(), pt.y()
+        obj = self.hit(pt)
+        text = f"X  {x:.3f}     Y  {y:.3f} mm"
+        if obj:
+            text += "    " + (obj.name if isinstance(obj, Pad) else obj.ident) + "  " + obj.net
+        if self.run:
+            q = self.run.probe(x, y, self.layer)
+            if q:
+                text += f"    {q['volts']:.6f} V    {q['drop_mv']:.3f} mV    {q['density']:.2f} A/mm²"
+            elif isinstance(obj, Pad) and self.board.terminal_layer(obj) == self.layer:
+                val = self.run.meta["terminal_v"].get(obj.ident)
+                if val is not None:
+                    text += f"    {val:.6f} V"
+            temp = self.run.temperature(x, y)
+            if temp is not None:
+                text += f"    {temp:.2f} °C"
+        self.info.emit(text)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        try:
+            p.fillRect(self.rect(), QColor("#101d2a"))
+            if not self.board:
+                return
+            p.setRenderHint(QPainter.Antialiasing)
+            p.setRenderHint(QPainter.TextAntialiasing)
+            t = self.transform()
+            # Grid is screen-sized but remains anchored to the board origin.
+            center = t.map(QPointF(*self.board.origin))
+            step = 10 ** math.floor(math.log10(42 / self.scale))
+            if step * self.scale < 12:
+                step *= 5
+            if step * self.scale < 20:
+                step *= 2
+            pitch = max(12, step * self.scale)
+            x, y = center.x() % pitch, center.y() % pitch
+            p.setPen(pen("#304155", 1.7))
+            p.drawPoints(
+                [
+                    QPointF(x + i * pitch, y + j * pitch)
+                    for i in range(math.ceil(self.width() / pitch))
+                    for j in range(math.ceil(self.height() / pitch))
+                ]
+            )
+            p.save()
+            p.setWorldTransform(t)
+            self.draw_board(p)
+            p.restore()
+            p.save()
+            self.draw_labels(p, t)
+            p.restore()
+            self.annotations(p, t)
+            p.setPen(QColor("#c5d7e1"))
+            p.drawText(
+                17,
+                23,
+                ("背面" if self.flipped else "正面")
+                + f"   /   L{self.layer + 1}  "
+                + self.board.layers[self.layer].name,
+            )
+            width = int(pitch * 2)
+            y = self.height() - 19
+            if self.width() > 590 or not self.overlay:
+                p.setPen(pen("#98b0be", 1.2))
+                p.drawLine(17, y, 17 + width, y)
+                p.drawLine(17, y - 3, 17, y + 3)
+                p.drawLine(17 + width, y - 3, 17 + width, y + 3)
+                p.drawText(24 + width, y + 4, f"{2 * step:g} mm")
+            if self.overlay:
+                self.draw_legend(p)
+            elif self.kind:
+                p.setPen(QColor("#f4d08b"))
+                p.drawText(self.width() - 198, y + 4, "当前层没有此项求解数据")
+            elif self.highlight:
+                p.drawText(
+                    QRectF(145, y - 10, self.width() - 160, 20),
+                    Qt.AlignRight | Qt.AlignVCenter,
+                    self.highlight,
+                )
+        finally:
+            p.end()
+
+    def annotations(self, p, t):
+        """Place readable terminal-to-terminal voltages with a leader at the positive pin."""
+        if not self.run or self.kind or not self.tags or not self.fit_mode or self.highlight:
+            return
+        meta = self.run.meta
+        d = meta["scenario"]
+        items = [(d["source"], d["source"]["volts"], True)]
+        items.extend((q, r["voltage_v"], False) for q, r in zip(d["loads"], meta["loads"]))
+        if self.width() < 488 or self.height() < 302:
+            return
+        bounds = t.mapRect(rect(self.board.outline))
+        p.save()
+        f = p.font()
+        f.setPixelSize(12)
+        f.setBold(True)
+        p.setFont(f)
+        fm = p.fontMetrics()
+        avoid = []
+        for q, val, supply in items[:10]:
+            pads = [self.board.pad(pid) for pid in q["positive"]]
+            anchor = next((a for a in pads if self.layer == self.board.terminal_layer(a)), None)
+            if anchor is None:
+                continue
+            pt = t.map(QPointF(*anchor.pos))
+            if not self.rect().contains(pt.toPoint()):
+                continue
+            left = pt.x() < bounds.center().x()
+            name = (anchor.ref or anchor.name) if supply else anchor.ref or q["name"]
+            if sum(self.board.pad(j["positive"][0]).ref == anchor.ref for j, *_ in items) > 1:
+                name = anchor.name
+            name = fm.elidedText(name, Qt.ElideRight, 64)
+            reading = f"{val:.3f} V" if abs(val) < 100 else f"{val:.4g} V"
+            w = fm.horizontalAdvance(name) + fm.horizontalAdvance(reading) + 32
+            h = 28
+            xpos = bounds.left() - w - 15 if left else bounds.right() + 15
+            xpos = max(13, min(self.width() - 13 - w, xpos))
+            if (left and xpos + w > pt.x() - 18) or (not left and xpos < pt.x() + 18):
+                # Reserve space for the connector and silk underneath it.
+                if self.width() < 610 or self.height() < 352:
+                    continue
+                y0 = pt.y() - min(104, max(54, self.scale * 6.4))
+                if y0 < 46:
+                    y0 = pt.y() + self.scale * 9 + 24
+            else:
+                y0 = pt.y() - 31
+            for offset in [0, -38, 38, -76, 76, -114, 114]:
+                box = QRectF(xpos, y0 + offset - h / 2, w, h)
+                if (
+                    box.top() < 36
+                    or box.bottom() > self.height() - 38
+                    or any(box.intersects(b) for b in avoid)
+                ):
+                    continue
+                break
+            else:
+                continue
+            avoid.append(box.adjusted(-3, -3, 3, 3))
+            color = "#62eac8" if supply else "#93c5fc"
+            p.setPen(pen(color, 1.3))
+            p.setBrush(Qt.NoBrush)
+            dot = QPointF(max(box.left() + 8, min(box.right() - 8, pt.x())), box.center().y())
+            line = QPainterPath(pt)
+            if box.left() < pt.x() < box.right():
+                line.lineTo(pt.x(), box.center().y())
+            else:
+                line.lineTo(pt.x() + (-12 if left else 12), pt.y())
+            line.lineTo(dot)
+            p.drawPath(line)
+            p.setBrush(QColor("#152b3c"))
+            p.drawEllipse(pt, 4.5, 4.5)
+            p.setBrush(QColor(color))
+            p.setPen(Qt.NoPen)
+            p.drawEllipse(pt, 2, 2)
+            p.setPen(pen("#436275", 1))
+            p.setBrush(QColor("#112536"))
+            p.drawRoundedRect(box, 6, 6)
+            p.setPen(QColor(color))
+            p.drawText(box.adjusted(10, 0, -8, 0), Qt.AlignVCenter | Qt.AlignLeft, name)
+            p.setPen(QColor("#f5fafa"))
+            p.drawText(box.adjusted(8, 0, -10, 0), Qt.AlignVCenter | Qt.AlignRight, reading)
+        p.restore()
+
+    def draw_board(self, p):
+        alpha = bool(self.overlay)
+        hot = self.kind in ("temp", "rise") and alpha
+        focus = self.highlight
+        p.save()
+        p.translate(0, -5 / self.scale)
+        p.setPen(pen("#07131e", 3 / self.scale))
+        p.setBrush(QColor("#07131e"))
+        p.drawPath(self.edge)
+        p.restore()
+        surface = QLinearGradient(
+            rect(self.board.outline).topLeft(), rect(self.board.outline).bottomRight()
+        )
+        surface.setColorAt(0, QColor("#0c3e36"))
+        surface.setColorAt(0.65, QColor("#154f44"))
+        surface.setColorAt(1, QColor("#10423c"))
+        p.setBrush(QColor("#16303a") if alpha else surface)
+        p.setPen(pen("#5c9184", 1.6 / self.scale))
+        p.drawPath(self.edge)
+        p.save()
+        p.setClipPath(self.edge)
+        for k in sorted(self.visible, key=lambda k: k == self.layer):
+            color = QColor(LAYER_COLORS[k % len(LAYER_COLORS)])
+            fade = 1 if k == self.layer else 0.52
+            for r, shape in self.regions[k]:
+                selected = focus and r.net == focus
+                p.setOpacity((0.18 if alpha else 0.25 if not selected else 0.8) * fade)
+                p.fillPath(shape, QColor("#a7f9bb") if selected else color)
+            for trace, line in self.tracks[k]:
+                selected = focus and trace.net == focus
+                p.setOpacity((0.24 if alpha else 0.29 if focus and not selected else 0.9) * fade)
+                p.setPen(pen("#aaffb6" if selected else color, max(trace.width, 0.75 / self.scale)))
+                p.drawPath(line)
+        p.setOpacity(1.0)
+        if alpha:
+            p.setRenderHint(QPainter.SmoothPixmapTransform, hot)
+            p.drawImage(rect(self.board.outline), self.overlay[0])
+        p.setPen(Qt.NoPen)
+        gold = QLinearGradient(0, 0, 1, 1)
+        gold.setCoordinateMode(gold.CoordinateMode.ObjectBoundingMode)
+        for stop, tint in [(0, "#d5a05e"), (0.37, "#f9cf85"), (0.68, "#ffdf9c"), (1, "#e2ad65")]:
+            gold.setColorAt(stop, QColor(tint))
+        for obj, shape in self.pads:
+            if not self.visible.intersection(obj.layers):
+                continue
+            isvia = isinstance(obj, Via)
+            selected = focus and obj.net == focus
+            if alpha and not selected:
+                p.setOpacity(0.38 if hot else 0.62 if not isvia else 0.22)
+            else:
+                p.setOpacity(0.26 if focus and not selected else 1.0)
+            p.setBrush(QColor("#fff7ae") if selected else QColor("#accabd") if isvia else gold)
+            p.drawPath(shape)
+        p.setOpacity(1.0)
+        p.setBrush(QColor("#0b1a25"))
+        for obj, hole in self.holes:
+            if self.visible.intersection(obj.layers):
+                p.drawPath(hole)
+        if not alpha:
+            p.setBrush(Qt.NoBrush)
+            for sw, curve in self.silk[self.layer]:
+                p.setPen(pen("#b9dcd1", max(sw, 0.68 / self.scale)))
+                p.drawPath(curve)
+        if self.selected and hasattr(self.selected, "pos"):
+            p.setBrush(Qt.NoBrush)
+            p.setPen(pen("#fff9c6", 2 / self.scale))
+            obj = self.selected
+            radius = (
+                0.55 * (max(obj.width, obj.height) if isinstance(obj, Pad) else obj.diameter)
+                + 5 / self.scale
+            )
+            p.drawEllipse(QPointF(*obj.pos), radius, radius)
+        p.restore()
+        p.fillPath(self.cutouts, QColor("#0e1a27"))
+        if self.run and self.kind == "density":
+            self.arrows(p)
+
+    def arrows(self, p):
+        import numpy as np
+
+        f = self.run.fields
+        take = (f["layers"] == self.layer) & (f["density"] > self.run.meta["max_density"] * 0.02)
+        indices = np.flatnonzero(take)
+        if not len(indices):
+            return
+        xy = f["xy"][indices].mean(axis=1)
+        _, idx = np.unique(np.floor(xy * self.scale / 37), axis=0, return_index=True)
+        p.setPen(pen("#f5fffb", 1.2 / self.scale))
+        for j in idx[:1200]:
+            i = indices[j]
+            x, y = xy[j]
+            u, v = f["jxy"][i] / f["density"][i] * 6 / self.scale
+            p.drawLine(QPointF(x - u, y - v), QPointF(x + u, y + v))
+            for sign in (-1, 1):
+                p.drawLine(
+                    QPointF(x + u, y + v),
+                    QPointF(x + u * 0.35 + sign * v * 0.45, y + v * 0.35 - sign * u * 0.45),
+                )
+
+    def draw_labels(self, p, t):
+        font = p.font()
+        font.setPixelSize(max(10, min(14, int(self.scale * 1.2))))
+        font.setWeight(font.Weight.Medium)
+        p.setFont(font)
+        drawn = []
+        if self.board.key == "demo" and self.layer == 0 and not self.kind:
+            a = t.map(QPointF(9.5, 38.2))
+            p.setPen(QColor("#dfefe3"))
+            title = p.font()
+            title.setBold(True)
+            title.setPixelSize(max(12, min(34, int(self.scale * 1.6))))
+            p.setFont(title)
+            s = "SF-01    /    POWER DISTRIBUTION" if self.scale > 5.8 else "SF-01"
+            p.drawText(a, s)
+            p.setFont(font)
+        p.setPen(QColor("#d3ebe3" if not self.kind else "#f8fcff"))
+        for c in self.ref_order:
+            if self.kind or c.side != self.layer or c.ref not in self.boxes:
+                continue
+            box = t.mapRect(self.boxes[c.ref])
+            threshold = 24 if self.dense else 11
+            if max(box.width(), box.height()) < threshold or not box.intersects(QRectF(self.rect())):
+                continue
+            w = p.fontMetrics().horizontalAdvance(c.ref) + 6
+            target = QRectF(box.center().x() - w / 2, box.top() - max(18, min(31, 2.6 * self.scale)), w, 17)
+            if any(target.intersects(a) for a in drawn):
+                continue
+            if self.dense:
+                world = t.inverted()[0].mapRect(target.adjusted(-1, -1, 1, 1))
+                hits = self.tree.query(sh.box(world.left(), world.top(), world.right(), world.bottom()))
+                if any(isinstance(self.objects[i], (Pad, Via)) for i in hits):
+                    continue
+                if not self.rect().contains(target.toRect()):
+                    continue
+                p.fillRect(target, QColor(18, 50, 52, 202))
+            p.drawText(target, Qt.AlignCenter, c.ref)
+            drawn.append(target)
+        if self.run and self.kind in ("temp", "rise") and self.run.meta["heat"]:
+            x, y, temp = self.run.meta["heat"]["peak"]
+            if self.peak:
+                x, y = self.peak
+                temp = self.run.temperature(x, y)
+            if temp is None:
+                return
+            if self.kind == "rise":
+                temp -= self.run.meta["heat"]["ambient_c"]
+            pt = t.map(QPointF(x, y))
+            p.setBrush(Qt.NoBrush)
+            p.setPen(pen("#ffffff", 1.4))
+            p.drawEllipse(pt, 6, 6)
+            p.drawLine(pt + QPointF(4, -4), pt + QPointF(23, -23))
+            p.fillRect(QRectF(pt.x() + 21, pt.y() - 43, 78, 22), QColor("#122d42"))
+            p.drawText(QRectF(pt.x() + 21, pt.y() - 43, 78, 22), Qt.AlignCenter, f"{temp:.2f} °C")
+
+    def draw_legend(self, p):
+        _, lo, hi, clipped = self.overlay
+        f = p.font()
+        f.setPixelSize(12)
+        p.setFont(f)
+        fm = p.fontMetrics()
+        first = "0" if abs(lo) < 1e-10 else f"{lo:.4g}"
+        last = ("≥" if clipped else "") + ("0" if abs(hi) < 1e-10 else f"{hi:.4g}")
+        title = "  ".join(TITLES[self.kind])
+        w = min(174, max(62, self.width() * 0.28 - 30))
+        width = (
+            w + fm.horizontalAdvance(title) + fm.horizontalAdvance(first) + fm.horizontalAdvance(last) + 48
+        )
+        if width > self.width() - 14:
+            w -= width - self.width() + 14
+            width = self.width() - 14
+        start = self.width() - width - 7
+        bottom = self.height() - 5
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(15, 30, 44, 228))
+        p.drawRoundedRect(QRectF(start, bottom - 28, width, 28), 6, 6)
+        x = start + 10
+        p.setPen(QColor("#c2d6e5"))
+        p.drawText(QPointF(x, bottom - 10), title)
+        x += fm.horizontalAdvance(title) + 16
+        p.setPen(QColor("#f4fbff"))
+        p.drawText(QPointF(x, bottom - 10), first)
+        x += fm.horizontalAdvance(first) + 6
+        gradient = QLinearGradient(x, 0, x + w, 0)
+        for i, color in enumerate(STOPS):
+            gradient.setColorAt(i / (len(STOPS) - 1), QColor(color if lo != hi else STOPS[0]))
+        p.fillRect(QRectF(x, bottom - 18, w, 8), gradient)
+        p.drawText(QPointF(x + w + 6, bottom - 10), last)

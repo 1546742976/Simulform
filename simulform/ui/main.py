@@ -1,0 +1,857 @@
+"""Main desktop workspace. All numerical jobs run out of process and are cancellable."""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QFileDialog,
+    QInputDialog,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QProgressBar,
+    QSizePolicy,
+    QSplitter,
+    QTextBrowser,
+    QWidget,
+)
+
+from ..batch import write_json
+from ..board import DesignError, Pad
+from ..demo import reference_board
+from ..importer import open_design
+from ..project import Project
+from ..results import Run, export_reports
+from .canvas import Canvas
+from .controls import Editor
+from .panels import Navigator, ResultsPane
+from .style import btn, divider, icon, label, layout, pane, row, set_glyph, state, theme
+from .workspace import BoardTools, ElidedLabel
+
+BOARDS = (
+    "*.epro2 *.epro *.epcb2 *.eprj3 *.epcb *.epru *.PcbDoc *.pcbdoc *.PrjPcb *.prjpcb *.json *.zip *.sform"
+)
+LAB_FILES = "*.cir *.sp *.spice *.net *.CIR *.SP *.SPICE *.NET *.s*p *.ts *.S*P *.TS"
+FORMATS = f"所有支持文件 ({BOARDS} {LAB_FILES});;PCB 设计与仿真工程 ({BOARDS});;Touchstone 和网表 ({LAB_FILES});;所有文件 (*)"
+SAMPLES = {
+    "I²C 上拉与波形对照": "SF-01-signals.sform",
+    "固件反馈与双芯片": "SF-01-firmware.sform",
+    "高速走线与眼图": "highspeed/SF-01-highspeed.sform",
+    "贴片天线 · 立创专业版": "antenna/SF-ANT-Pro.sform",
+    "贴片天线 · Altium Designer": "antenna/SF-ANT-AD.sform",
+}
+
+
+def is_lab_file(path):
+    return bool(re.fullmatch(r"\.(s\d{1,2}p|ts|cir|net|sp|spice)", Path(path).suffix, re.IGNORECASE))
+
+
+class Reader(QThread):
+    ready = Signal(object)
+    error = Signal(str)
+
+    def __init__(self, parent, source, design=None, key=None):
+        super().__init__(parent)
+        self.source = Path(source)
+        self.design = design
+        self.key = key
+
+    def run(self):
+        try:
+            if self.source.suffix.lower() == ".sform":
+                self.ready.emit(Project.load(self.source))
+                return
+            d = self.design or open_design(self.source)
+            if not self.key and len(d.boards) > 1:
+                self.ready.emit(d)
+                return
+            self.ready.emit(Project.create(d.read(self.key)))
+        except Exception as exc:  # noqa: BLE001 - report parser failures to the GUI thread
+            self.error.emit(str(exc))
+
+
+class Window(QMainWindow):
+    completed = Signal(bool)
+    imported = Signal()
+
+    def __init__(self, start_demo=True):
+        super().__init__()
+        self.setWindowTitle("Simulform")
+        area = self.screen().availableGeometry()
+        self.resize(min(1480, area.width() - 30), min(920, area.height() - 70))
+        self.setMinimumSize(760, 560)
+        self.setAcceptDrops(True)
+        self.project = None
+        self.runs = {}
+        self.errors = {}
+        self.reader = None
+        self.job = None
+        self.dirty = False
+        self.tmp = None
+        self.stopped = False
+        self.analysis_windows = []
+        root = QWidget()
+        self.setCentralWidget(root)
+        l = layout(root, spacing=0)
+        self.top = top = pane("bar")
+        l.addWidget(top)
+        h = layout(top, row=True, margin=(16, 10, 16, 10), spacing=8)
+        mark = label("")
+        mark.setPixmap(icon("logo").pixmap(34, 34))
+        h.addWidget(mark)
+        self.brand = label("Simulform", "brand")
+        h.addWidget(self.brand)
+        h.addSpacing(6)
+        h.addWidget(divider(True))
+        h.addSpacing(5)
+        self.doc = QWidget()
+        self.doc.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        head = layout(self.doc, spacing=2)
+        self.name = ElidedLabel("title")
+        self.fmt = label("", "badge")
+        header = layout(row=True, spacing=9)
+        header.addWidget(self.name, 1)
+        head.addLayout(header)
+        self.stats = ElidedLabel("sub")
+        head.addWidget(self.stats)
+        h.addWidget(self.doc, 1)
+        self.open_button = btn("打开", "open", self.open_dialog, "flat", "打开设计或仿真工程  Ctrl+O", 17)
+        h.addWidget(self.open_button)
+        self.projects = btn("工程", "board", style="flat", tip="切换工程与样例", size=17)
+        pm = QMenu(self)
+        pm.addAction("打开立创工程文件夹…", self.open_folder)
+        pm.addAction("导入检查…", self.diagnostics)
+        pm.addSeparator()
+        pm.addAction("打开双路供电演示板", lambda: self.sample("demo"))
+        pm.addAction("打开双线压降基准板", lambda: self.sample("reference"))
+        examples = pm.addMenu("信号与天线示例")
+        for title, path in SAMPLES.items():
+            examples.addAction(title, lambda checked=False, name=path: self.open_example(name))
+        pm.addSeparator()
+        pm.addAction("工程另存为…", lambda: self.save(True))
+        self.projects.setMenu(pm)
+        h.addWidget(self.projects)
+        self.save_button = btn("保存", "save", self.save, "flat", "保存独立工程  Ctrl+S", 17)
+        h.addWidget(self.save_button)
+        self.export_button = btn("导出", "export", style="flat", tip="导出报告、板图或 KiPI 工程", size=17)
+        em = QMenu(self)
+        em.addAction("报告和数据…", self.export)
+        em.addAction("当前板图 PNG…", self.image)
+        em.addAction("KiPI 工程…", self.ki_export)
+        self.export_button.setMenu(em)
+        h.addWidget(self.export_button)
+        h.addWidget(divider(True))
+        self.lab_button = btn(
+            "信号与电路", "scope", self.signals, "flat", "打开信号与电路实验室  Ctrl+L", 18
+        )
+        h.addWidget(self.lab_button)
+        self.tools = btn("分析工具", "tune", style="flat", tip="分析工具与测量对照", size=18)
+        self.tools_menu = QMenu(self)
+        self.tools.setMenu(self.tools_menu)
+        self.tools_menu.addAction("查找实验…    Ctrl+K", self.find_lab)
+        self.tools_menu.addAction("信号与电路…    Ctrl+L", self.signals)
+        self.tools_menu.addAction("电气与热参数…", lambda: self.editor.options())
+        self.tools_menu.addAction("测量对照与校准…", self.measurements)
+        self.tools_menu.addAction("导入检查…", self.diagnostics)
+        self.tools_menu.addSeparator()
+        self.tools_menu.addAction("仿真组件与自检…", self.components)
+        h.addWidget(self.tools)
+        self.theme_switch = btn(
+            "",
+            "light" if QApplication.instance().dark else "dark",
+            self.toggle_theme,
+            "tool",
+            "切换浅色或深色主题  Ctrl+Shift+L",
+            18,
+        )
+        h.addWidget(self.theme_switch)
+        self.all_button = btn("运行全部", "play", self.all_cases, "primary", "运行全部工况  F6")
+        h.addWidget(self.all_button)
+        self.progress = QProgressBar()
+        self.progress.setFixedHeight(3)
+        self.progress.setTextVisible(False)
+        self.progress.hide()
+        l.addWidget(self.progress)
+        self.nav = Navigator()
+        self.editor = Editor()
+        self.view = Canvas()
+        self.view.tags = True
+        self.status = self.editor.status
+        self.result = ResultsPane()
+        self.docks = {"nav": self.nav, "result": self.result, "editor": self.editor}
+        self.dock_state = {name: None for name in self.docks}
+        self.focus_mode = False
+        self.narrow_side = "editor"
+        self.split = split = QSplitter(Qt.Horizontal)
+        split.setHandleWidth(2)
+        split.setChildrenCollapsible(False)
+        l.addWidget(split, 1)
+        split.addWidget(self.nav)
+        self.center = center = QSplitter(Qt.Vertical)
+        center.setHandleWidth(3)
+        center.setChildrenCollapsible(False)
+        split.addWidget(center)
+        board_area = pane()
+        center.addWidget(board_area)
+        center.addWidget(self.result)
+        center.setStretchFactor(0, 1)
+        center.setStretchFactor(1, 0)
+        center.setSizes([590, 185])
+        split.addWidget(self.editor)
+        split.setStretchFactor(1, 1)
+        split.setSizes([218, 948, 326])
+        v = layout(board_area, spacing=0)
+        self.bar = BoardTools(self.view)
+        self.bar.modeChanged.connect(self.mode)
+        self.bar.dockChanged.connect(self.toggle_dock)
+        self.bar.toggleFocus.connect(self.toggle_focus)
+        self.editor.readings.requested.connect(self.mode)
+        v.addWidget(self.bar)
+        self.modes = self.bar.modes
+        self.zoom_text = self.bar.zoom_text
+        self.flip_button = self.bar.flip
+        v.addWidget(self.view, 1)
+        self.hint = ElidedLabel()
+        self.hint.setText("滚轮缩放，按住拖动，单击查看网络")
+        self.hint.setAccessibleName("操作提示与坐标")
+        self.statusBar().addWidget(self.hint, 1)
+        self.sel = ElidedLabel()
+        self.sel.setMaximumWidth(205)
+        self.statusBar().addPermanentWidget(self.sel)
+        self.statusBar().addPermanentWidget(self.fmt)
+        self.local = label("本地计算   ·   mm", "sub")
+        self.statusBar().addPermanentWidget(self.local)
+        self.view.setAccessibleName("PCB 交互视图")
+        self.view.setFocus(Qt.OtherFocusReason)
+        self.view.info.connect(self.message)
+        self.view.picked.connect(self.picked)
+        self.view.viewChanged.connect(self.view_changed)
+        self.nav.diagnostics.connect(self.diagnostics)
+        self.nav.net.connect(self.highlight)
+        self.nav.pin.connect(self.focus_pin)
+        self.nav.layer.connect(self.change_layer)
+        self.nav.visibility.connect(self.visibility)
+        self.editor.selected.connect(self.refresh)
+        self.editor.changed.connect(self.edited)
+        self.editor.reordered.connect(self.clear_results)
+        self.editor.hint.connect(self.message)
+        self.editor.run.clicked.connect(lambda: self.start([self.project.index]))
+        self.result.choose.connect(self.editor.cases.setCurrentIndex)
+        self.result.point.connect(lambda x, y, k, net: self.view.focus_at((x, y), k, net))
+        self.result.pad.connect(self.focus_pin)
+        self.result.hotspot.connect(self.focus_peak)
+        for key, fn in [
+            ("Ctrl+O", self.open_dialog),
+            ("Ctrl+S", self.save),
+            ("Ctrl+1", lambda: self.toggle_dock("nav")),
+            ("Ctrl+2", lambda: self.toggle_dock("result")),
+            ("Ctrl+3", lambda: self.toggle_dock("editor")),
+            ("Ctrl+F", self.search),
+            ("Ctrl+L", self.signals),
+            ("Ctrl+K", self.find_lab),
+            ("Ctrl+Shift+L", self.toggle_theme),
+            ("F11", self.toggle_focus),
+            ("T", self.bar.tags.click),
+            ("F5", self.current),
+            ("F6", self.all_cases),
+            ("Escape", self.escape),
+            ("F", self.view.fit),
+            ("B", self.view.flip),
+        ]:
+            QShortcut(QKeySequence(key), self, activated=fn)
+        self.install(Project.create())
+        if start_demo:
+            QTimer.singleShot(0, self.all_cases)
+
+    def toggle_theme(self):
+        app = QApplication.instance()
+        theme(app, not app.dark)
+        set_glyph(self.theme_switch, "light" if app.dark else "dark")
+        self.nav.recolor()
+        self.result.recolor()
+        self.message("已切换为深色主题" if app.dark else "已切换为浅色主题")
+        self.update()
+
+    def toggle_dock(self, name):
+        show = self.docks[name].isHidden()
+        if self.focus_mode:
+            self.focus_mode = False
+        self.dock_state[name] = show
+        if show and name in ("nav", "editor"):
+            self.narrow_side = name
+        self.adapt_layout()
+
+    def toggle_focus(self):
+        self.focus_mode = not self.focus_mode
+        self.adapt_layout()
+        self.view.setFocus()
+
+    def search(self):
+        if self.nav.isHidden():
+            self.toggle_dock("nav")
+        self.nav.search.setFocus()
+        self.nav.search.selectAll()
+
+    def adapt_layout(self):
+        w = self.width()
+        self.brand.setVisible(w >= 940)
+        self.local.setVisible(w >= 1050)
+        for b, text in (
+            (self.open_button, "打开"),
+            (self.save_button, "保存"),
+            (self.projects, "工程"),
+            (self.export_button, "导出"),
+        ):
+            b.setText(text if w >= 1110 else "")
+        self.tools.setText("分析工具" if w >= 980 else "")
+        self.lab_button.setText("信号与电路" if w >= 1200 else "信号" if w >= 820 else "")
+        self.bar.full.setChecked(self.focus_mode)
+        for key, widget in self.docks.items():
+            show = self.dock_state[key]
+            if show is None:
+                show = True
+            if w < 1020 and key in ("nav", "editor") and key != self.narrow_side:
+                show = False
+            if self.focus_mode:
+                show = False
+            widget.setVisible(show)
+        self.view.update()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "bar"):
+            self.adapt_layout()
+
+    def message(self, s):
+        self.hint.setText(s)
+
+    def escape(self):
+        if self.job:
+            self.stop()
+        else:
+            self.editor.cancel_pick()
+            self.highlight("")
+
+    def clear_results(self):
+        self.runs.clear()
+        self.errors.clear()
+        self.view.set_run(None)
+
+    def install(self, project):
+        self.project = project
+        b = project.board
+        self.dirty = False
+        self.clear_results()
+        self.name.setText(b.title)
+        self.name.setToolTip(str(b.source or b.title))
+        self.fmt.setText(b.source_format if b.source else "内置示例")
+        w, h = b.size
+        self.stats.setText(
+            f"{w:.2f} × {h:.2f} mm     {len(b.layers)} 层     {len(b.components)} 元件     {len(b.pads)} 焊盘     {len(b.vias)} 过孔"
+        )
+        self.sel.setText("")
+        self.view.set_board(b)
+        self.nav.set_board(b)
+        self.editor.load(project)
+        self.view_changed()
+        self.result.tabs.setCurrentIndex(0)
+        self.title()
+        self.message(
+            "已打开本地板图，请核对端子、电压与负载电流" if b.source else "滚轮缩放，按住拖动，单击查看网络"
+        )
+        self.imported.emit()
+
+    def title(self):
+        self.setWindowTitle(("* " if self.dirty else "") + self.project.board.title + "  ·  Simulform")
+
+    def edited(self):
+        self.dirty = True
+        self.errors.pop(self.project.index, None)
+        self.title()
+        self.refresh()
+
+    def refresh(self, *args):
+        p = self.project
+        r = self.runs.get(p.index)
+        valid = r and r.matches(p, p.index)
+        self.view.set_run(r if valid else None)
+        self.result.refresh(p, self.runs, self.errors)
+        if not self.job:
+            text = "待重算" if r else "待计算"
+            if p.index in self.errors:
+                text = "检查工况"
+            elif valid:
+                text = "需复查" if r.meta["notes"] else "估算完成" if r.meta["assumptions"] else "计算完成"
+            self.status.setText(text)
+            state(
+                self.status,
+                "status",
+                "error"
+                if p.index in self.errors
+                else "warn"
+                if valid and r.meta["notes"]
+                else "ok"
+                if valid
+                else "idle",
+            )
+        self.editor.readings.set_run(r if valid else None)
+        self.bar.sync(self.view.kind, r if valid else None)
+
+    def mode(self, key):
+        self.view.set_field(key)
+        self.bar.sync(self.view.kind, self.view.run)
+
+    def visibility(self, visible):
+        self.view.visible = visible
+        if self.view.layer not in visible:
+            self.view.set_layer(min(visible), False)
+        self.view_changed()
+        self.view.update()
+
+    def change_layer(self, k):
+        self.view.set_layer(k, False)
+        self.view_changed()
+
+    def view_changed(self):
+        self.nav.sync(self.view.layer, self.view.visible)
+        self.flip_button.setChecked(self.view.flipped)
+
+    def highlight(self, net):
+        self.view.selected = None
+        self.view.highlight = net
+        self.view.update()
+        self.sel.setText(net)
+        self.sel.setToolTip(net)
+
+    def focus_peak(self, x, y):
+        self.view.selected = None
+        self.view.focus_at((x, y), net="", zoom=2)
+        self.mode("temp")
+        self.view.peak = (x, y)
+        self.message(f"热点    X {x:.3f}    Y {y:.3f} mm")
+
+    def focus_pin(self, name):
+        p = self.project.board.pad(name)
+        self.view.selected = p
+        self.view.focus_at(p.pos, self.project.board.terminal_layer(p) if p.layers else 0, p.net)
+        self.picked(p)
+
+    def picked(self, p):
+        if p is None:
+            self.sel.setText("")
+            return
+        self.editor.pick(p)
+        self.sel.setText((p.name if isinstance(p, Pad) else p.ident) + "    " + p.net)
+        self.sel.setToolTip(self.sel.text())
+
+    def confirm_saved(self):
+        if not self.dirty:
+            return True
+        buttons = QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel
+        choice = QMessageBox.question(
+            self, "保存工况", "是否保存当前工程的修改？", buttons, QMessageBox.Save
+        )
+        if choice == QMessageBox.Save:
+            return self.save()
+        return choice == QMessageBox.Discard
+
+    def save(self, save_as=False):
+        if not self.project:
+            return False
+        path = None if save_as else self.project.path
+        if not path:
+            path, _ = QFileDialog.getSaveFileName(self, "保存工程", "Simulform.sform", "仿真工程 (*.sform)")
+            if not path:
+                return False
+            if not path.lower().endswith(".sform"):
+                path += ".sform"
+        try:
+            self.project.save(path)
+            self.message("工程已保存  " + str(path))
+            self.dirty = False
+            self.title()
+            return True
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "保存失败", str(exc))
+            return False
+
+    def open_dialog(self):
+        if self.job or self.reader:
+            self.message("请先停止当前计算或等待导入完成")
+            return
+        name, _ = QFileDialog.getOpenFileName(self, "打开板图、仿真工程、网表或网络文件", "", FORMATS)
+        if name:
+            self.open_file(name)
+
+    def open_folder(self):
+        path = QFileDialog.getExistingDirectory(self, "选择包含 .eprj3 的立创工程目录")
+        if path:
+            self.open_file(path)
+
+    def sample(self, name):
+        if not self.job and not self.reader and self.confirm_saved():
+            self.install(Project.create(reference_board() if name == "reference" else None))
+            self.all_cases()
+
+    def open_example(self, name):
+        if self.job or self.reader or not self.confirm_saved():
+            return
+        from ..firmware.renode import root_dir
+
+        try:
+            project = Project.load(root_dir() / "examples" / name)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "示例打开失败", str(exc))
+            return
+        # Saving a new experiment must not silently overwrite the bundled project.
+        project.path = None
+        self.install(project)
+        self.signals(0)
+
+    def open_file(self, path, design=None, key=None):
+        if self.job or self.reader:
+            return
+        if not design and is_lab_file(path) and not Path(path).is_dir():
+            self.signals(Path(path))
+            return
+        if not design and not self.confirm_saved():
+            return
+        self.reader = Reader(self, path, design, key)
+        self.reader.ready.connect(self.received)
+        self.reader.error.connect(self.read_error)
+        self.reader.finished.connect(self.reader.deleteLater)
+        self.set_busy(True, "正在读取")
+        self.progress.setRange(0, 0)
+        self.reader.start()
+
+    def read_error(self, text):
+        self.reader = None
+        self.set_busy(False)
+        self.refresh()
+        QMessageBox.warning(self, "无法导入板图", text)
+
+    def received(self, data):
+        self.reader = None
+        if isinstance(data, Project):
+            self.set_busy(False)
+            self.install(data)
+            return
+        names = [f"{i + 1}    {c.title}" for i, c in enumerate(data.boards)]
+        name, ok = QInputDialog.getItem(self, "工程中有多块 PCB", "选择板图", names, 0, False)
+        if ok:
+            self.open_file(data.source, data, data.boards[names.index(name)].key)
+        else:
+            self.set_busy(False)
+            self.refresh()
+
+    def dragEnterEvent(self, event):
+        if (
+            not self.job
+            and not self.reader
+            and event.mimeData().hasUrls()
+            and event.mimeData().urls()[0].isLocalFile()
+        ):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        self.open_file(event.mimeData().urls()[0].toLocalFile())
+
+    def diagnostics(self):
+        b = self.project.board
+        d = QDialog(self)
+        d.setWindowTitle("导入检查")
+        d.resize(650, 480)
+        l = layout(d, margin=14)
+        l.addWidget(label(b.title, "title"))
+        detail = QTextBrowser()
+        lines = [
+            str(b.source or "内置示例"),
+            self.stats.text(),
+            f"{len(b.traces)} 条走线    {len(b.regions)} 片实铜    {len(b.nets)} 个网络",
+            "",
+        ]
+        for i, layer in enumerate(b.layers):
+            cu = f"{layer.copper_um:.3f} µm" if layer.copper_um else "铜厚缺失"
+            gap = (
+                f"    间距 {layer.dielectric_mm:.4g} mm"
+                if layer.dielectric_mm
+                else "    间距缺失"
+                if i < len(b.layers) - 1
+                else ""
+            )
+            lines.append(f"L{i + 1}    {layer.name}    {cu}" + gap)
+        lines += ["", *[("影响求解    " if q.blocking else "提示    ") + str(q) for q in b.issues]]
+        if not b.issues:
+            lines.append("读取器没有发现阻断项。请按生产网表和制板参数核对所选回路。")
+        lines.extend(["", "设计校验值", b.fingerprint])
+        detail.setPlainText("\n".join(lines))
+        l.addWidget(detail)
+        row(l, None, btn("关闭", fn=d.accept, style="primary"))
+        d.exec()
+
+    def components(self):
+        from .engines import EngineDialog
+
+        d = EngineDialog(self)
+        d.exec()
+        d.deleteLater()
+
+    def find_lab(self):
+        if self.reader or self.job:
+            self.message("请等板图读取或工况计算结束")
+            return
+        from .library import pick
+
+        key = pick(self, self.project)
+        if key is not None:
+            self.signals(key)
+
+    def signals(self, key="step"):
+        if isinstance(key, bool):
+            key = "step"
+        if self.reader or self.job:
+            self.message("请等板图读取或工况计算结束")
+            return
+        from .lab import SignalLab
+
+        if isinstance(key, int):
+            d = SignalLab(self, autorun=False)
+            d.reopen(key)
+        elif isinstance(key, Path):
+            d = SignalLab(self, autorun=False)
+            d.load_path(key)
+        else:
+            d = SignalLab(self, key)
+        d.exec()
+        d.deleteLater()
+
+    def measurements(self):
+        from .measure import Measurements
+
+        p = self.project
+        valid = [r for i, r in self.runs.items() if r.matches(p, i)]
+        if not valid:
+            self.message("请先运行要对照的工况")
+            return
+        Measurements(self, valid).exec()
+
+    def export(self):
+        p = self.project
+        valid = [self.runs[i] for i in range(len(p.cases)) if i in self.runs and self.runs[i].matches(p, i)]
+        if not valid:
+            self.message("请先运行要导出的工况")
+            return
+        folder = QFileDialog.getExistingDirectory(self, "选择报告保存目录")
+        if not folder:
+            return
+        try:
+            from datetime import datetime
+
+            dest = Path(folder) / ("Simulform-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+            report = export_reports(dest, valid, self.project.board)
+            self.message(f"已导出 {len(valid)} 组有效工况  " + str(report))
+            QMessageBox.information(self, "导出完成", f"已导出 {len(valid)} 组工况。报告保存在\n{report}")
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "导出失败", str(e))
+
+    def image(self):
+        p, _ = QFileDialog.getSaveFileName(self, "导出当前视图", "Simulform.png", "PNG (*.png)")
+        if p and Path(p).suffix.lower() == ".png":
+            self.message("已保存  " + p if self.view.grab().save(p) else "无法保存图片")
+
+    def ki_export(self):
+        folder = QFileDialog.getExistingDirectory(self, "导出当前工况到 KiPI")
+        if folder:
+            try:
+                from ..kipi import write_ki
+
+                dest = Path(folder) / "Simulform-KiPI"
+                if dest.exists():
+                    dest = Path(tempfile.mkdtemp(prefix="Simulform-KiPI-", dir=folder))
+                write_ki(self.project.board, self.project.case, dest)
+                self.message("已导出 KiPI 文件  " + str(dest))
+            except (OSError, ValueError) as e:
+                QMessageBox.warning(self, "无法导出", str(e))
+
+    def current(self):
+        if not self.job and not self.reader:
+            self.start([self.project.index])
+
+    def all_cases(self):
+        if self.job:
+            self.stop()
+        elif not self.reader:
+            self.start(list(range(len(self.project.cases))))
+
+    def set_busy(self, busy, text=""):
+        for w in [
+            self.editor,
+            self.projects,
+            self.tools,
+            self.lab_button,
+            self.open_button,
+            self.export_button,
+            self.save_button,
+        ]:
+            w.setEnabled(not busy)
+        self.result.setEnabled(not busy)
+        self.progress.setVisible(busy)
+        if busy:
+            self.status.setText(text)
+            state(self.status, "status", "busy")
+        stopping = bool(busy and self.job)
+        self.all_button.setEnabled(not busy or stopping)
+        self.all_button.setText("取消计算" if stopping else "运行全部")
+        self.all_button.setObjectName("danger" if stopping else "primary")
+        set_glyph(self.all_button, "stop" if stopping else "play")
+        self.all_button.style().unpolish(self.all_button)
+        self.all_button.style().polish(self.all_button)
+
+    def start(self, indices):
+        if self.job or self.reader:
+            return
+        self.editor.cancel_pick()
+        self.stopped = False
+        self.tmp = tempfile.TemporaryDirectory(prefix="simulform-")
+        self.job_dir = Path(self.tmp.name)
+        self.indices = indices
+        for i in indices:
+            self.runs.pop(i, None)
+            self.errors.pop(i, None)
+        self.refresh()
+        self.partial = b""
+        write_json(self.job_dir / "job.json", dict(project=self.project.data(), indices=indices))
+        proc = QProcess(self)
+        self.job = proc
+        env = QProcessEnvironment.systemEnvironment()
+        env.insert("PYTHONUTF8", "1")
+        env.insert("OPENBLAS_NUM_THREADS", "1")
+        proc.setProcessEnvironment(env)
+        proc.readyReadStandardOutput.connect(self.worker_progress)
+        proc.finished.connect(self.finish)
+        proc.errorOccurred.connect(self.worker_error)
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        self.set_busy(True, "计算中")
+        folder = str(self.job_dir)
+        params = [] if getattr(sys, "frozen", False) else ["-m", "simulform"]
+        proc.start(sys.executable, params + ["--worker", folder])
+
+    def worker_progress(self):
+        if not self.job:
+            return
+        self.partial += bytes(self.job.readAllStandardOutput())
+        while b"\n" in self.partial:
+            line, self.partial = self.partial.split(b"\n", 1)
+            try:
+                data = json.loads(line)
+                num = self.indices.index(data["index"])
+                percent = max(0, data["percent"])
+                self.progress.setValue(round((num * 100 + percent) / len(self.indices)))
+                self.message(f"{num + 1}/{len(self.indices)}   " + data["message"])
+            except (ValueError, KeyError):
+                continue
+
+    def worker_error(self, error):
+        if error == QProcess.FailedToStart and self.job:
+            self.finish(-1)
+
+    def stop(self):
+        if self.job:
+            self.stopped = True
+            self.job.kill()
+
+    def finish(self, code, *args):
+        if not self.job:
+            return
+        proc = self.job
+        self.job = None
+        stderr = bytes(proc.readAllStandardError()).decode("utf8", "replace")
+        ok = False
+        try:
+            if self.stopped:
+                self.message("已取消本轮计算")
+                return
+            file = self.job_dir / "status.json"
+            status = json.loads(file.read_text("utf8")) if file.exists() else {}
+            if code != 0 or "fatal" in status:
+                raise DesignError(status.get("fatal") or stderr[-460:] or "计算进程异常退出")
+            new = {}
+            for i in self.indices:
+                if str(i) in status["errors"]:
+                    self.errors[i] = status["errors"][str(i)]
+                else:
+                    r = Run.load(self.job_dir / str(i))
+                    if r.matches(self.project, i):
+                        new[i] = r
+            self.runs.update(new)
+            failed = len(self.indices) - len(new)
+            ok = failed == 0
+            if failed:
+                self.message(f"完成 {len(new)} 组，{failed} 组需要检查，详见计算记录")
+                if self.project.index in self.errors:
+                    self.result.tabs.setCurrentIndex(4)
+            else:
+                self.message(f"已完成 {len(new)} 组工况    单击对比表切换工况，悬停板图查看读数")
+        except (OSError, ValueError, KeyError) as e:
+            self.message("未完成计算，请查看计算记录")
+            self.errors[self.project.index] = str(e)
+            self.result.tabs.setCurrentIndex(4)
+        finally:
+            self.set_busy(False)
+            self.refresh()
+            proc.deleteLater()
+            self.tmp.cleanup()
+            self.tmp = None
+            self.completed.emit(ok)
+
+    def closeEvent(self, event):
+        if self.reader:
+            event.ignore()
+            self.message("请等待板图读取完成")
+            return
+        if not self.confirm_saved():
+            event.ignore()
+            return
+        if self.job:
+            proc = self.job
+            self.stop()
+            proc.waitForFinished(3000)
+        event.accept()
+
+
+def launch(file=None, smoke=None):
+    if file and is_lab_file(file) and not Path(file).is_dir():
+        from .lab import launch_lab
+
+        return launch_lab(file, smoke=smoke)
+    app = QApplication.instance() or QApplication(sys.argv[:1])
+    app.setApplicationName("Simulform")
+    theme(app)
+    window = Window(not file)
+    window.show()
+    if smoke:
+
+        def done(ok):
+            def capture():
+                window.grab().save(str(smoke))
+                app.exit(0 if ok else 1)
+
+            QTimer.singleShot(180, capture)
+
+        window.completed.connect(done)
+        if file:
+            window.imported.connect(window.all_cases)
+        QTimer.singleShot(240000, lambda: app.exit(3))
+    if file:
+        window.open_file(file)
+    return app.exec()
