@@ -9,7 +9,7 @@ from pathlib import Path
 import shapely as sh
 
 from .board import DesignError
-from .copper import GRID
+from .copper import GRID, check_terminals, physical_copper
 from .scenario import resolve
 
 
@@ -72,6 +72,7 @@ def exchange(board, case):
     m = resolve(board, case.settings, involved)
     if any(q.distribution != "equal" and max(len(q.positive), len(q.negative)) > 1 for q in case.loads):
         raise DesignError("KiPI 多引脚负载采用均分电流，请先切换分流方式")
+    check_terminals(board, case, physical_copper(board, involved))
 
     def xy(p):
         return p[0], -p[1]

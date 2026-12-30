@@ -137,3 +137,47 @@ def test_nfc_overlapping_coil_nets_do_not_invalidate_independent_vdd_loop():
     with pytest.raises(DesignError, match=r"L1 Net\*_1 与 Net\*_0 铜面重叠"):
         simulate(b, circuit("IC1.8", "*.1"))
     assert simulate(b, circuit("IC1.7", "C2.2")).loads[0].drop_v == pytest.approx(0.015886, abs=2e-6)
+
+
+@pytest.mark.parametrize("precise", [False, True])
+def test_a_drill_larger_than_an_active_pad_cannot_be_an_electrode(precise):
+    from simulform.kipi import exchange
+
+    board = Board(
+        "covered terminal", "test", [Layer("Top", 35, 0.965), Layer("Bottom", 35)], box(-3, -3, 6, 6)
+    )
+    board.pads.extend(
+        [
+            Pad("small", "U14", "W7", "V", (0, 0), (0,), 0.2286, 0.2286, kind="oval"),
+            Pad("other", "J", "1", "V", (0, 0), (1,), 1, 1),
+            Pad("gnd", "J", "2", "GND", (3, 0), (0,), 1, 1),
+        ]
+    )
+    board.vias.append(Via("via", "V", (0, 0), 0.4, 0.29972, 0, 1))
+    case = Scenario(
+        "hole",
+        Source(("J.1",), ("J.2",)),
+        [Load("load", ("U14.W7",), ("J.2",), 0.1)],
+        settings=Settings(precise=precise, plating_um=20, rho20=1.724e-8),
+    )
+    for solve in [simulate, exchange]:
+        with pytest.raises(DesignError, match=r"U14\.W7.*L1.*没有可接触的铜面"):
+            solve(board.finish(), case)
+    # The same barrel may make a valid connection to a larger pad.
+    board.pads[0] = Pad("small", "U14", "W7", "V", (0, 0), (0,), 0.6, 0.6, kind="oval")
+    board.__dict__.pop("by_id", None)
+    good = simulate(board.finish(), case)
+    assert abs(good.electrical.branch_current[0]) == pytest.approx(0.1)
+
+
+def test_bonded_terminal_must_not_hide_a_pin_removed_by_a_board_cutout():
+    b = reference_board()
+    c = reference_case()
+    b.pads.append(Pad("gone", "J1", "3", "+5V", (7, 10), (0,), 0.3, 0.3))
+    b.__dict__.pop("by_id", None)
+    b.holes.append(box(6.6, 9.6, 7.4, 10.4))
+    c.source.positive = ("J1.1", "J1.3")
+    with pytest.raises(DesignError, match=r"J1\.3.*没有可接触的铜面"):
+        simulate(b, c)
+    c.source.positive = ("J1.1",)
+    assert simulate(b, c).loads[0].drop_v == pytest.approx(0.04, abs=1.0e-6)

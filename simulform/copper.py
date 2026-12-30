@@ -5,7 +5,7 @@ from collections import defaultdict
 import shapely as sh
 from shapely import Geometry, Point
 
-from .board import Board, area_only
+from .board import Board, DesignError, area_only
 
 GRID = 0.000001  # millimetres, far below the input precision
 
@@ -75,6 +75,24 @@ def _substantial(overlap, tolerance):
     # Long one-grid slivers can exceed the area threshold after coordinate
     # rounding. Test the overlap only; never erode the manufactured copper.
     return overlap.area > tolerance and not overlap.buffer(-GRID).is_empty
+
+
+def check_terminals(board, case, planes):
+    """Before joining ideal electrodes, require physical copper on each contact face.
+
+    A pad entirely inside a larger drill can overlap the *hole* polygon. It
+    must never become an ideal short to the barrel or another bonded pad.
+    """
+    unique = {board.pad(pin).ident for pin in case.pins()}
+    for ident in sorted(unique):
+        pad = board.by_id[ident]
+        side = board.terminal_layer(pad)
+        sheet = planes.get((pad.net, side))
+        if sheet is None or not _substantial(sh.intersection(sheet, pad.outer(), grid_size=GRID), GRID**2):
+            raise DesignError(
+                f"{pad.name} ({pad.net}) 在 L{side + 1} 没有可接触的铜面。"
+                "请核对钻孔、开槽、板框和焊盘，或改选有铜的端子。"
+            )
 
 
 def shorts(planes, tolerance=0.00001):

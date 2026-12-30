@@ -12,7 +12,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 from .board import Board, DesignError
-from .copper import GRID, circuit_shorts, physical_copper
+from .copper import GRID, check_terminals, circuit_shorts, physical_copper
 from .mesh import MAX_VERTICES, gradients, triangulate
 from .scenario import Materials, Scenario, resolve
 
@@ -139,8 +139,8 @@ def _electrodes(board, case, nets, materials):
                 xy,
                 pads[a.ident],
                 pads[b.ident],
-                a.layers[0],
-                b.layers[0],
+                board.terminal_layer(a),
+                board.terminal_layer(b),
                 fixed=link.ohms,
             )
         )
@@ -212,9 +212,10 @@ def _connect(n, nodes, branches):
 def assemble(board: Board, case: Scenario, notify=lambda *_: None) -> Network:
     nets = case.validate(board)
     mat = resolve(board, case.settings, nets)
-    groups, pads, contacts, branches = _electrodes(board, case, nets, mat)
     notify(8, "正在合并走线、铜皮和孔壁")
     planes = physical_copper(board, nets)
+    check_terminals(board, case, planes)
+    groups, pads, contacts, branches = _electrodes(board, case, nets, mat)
     for a, b, k, region in circuit_shorts(board, planes, nets):
         pt = region.representative_point()
         raise DesignError(f"L{k + 1} {a} 与 {b} 铜面重叠 ({pt.x:.3f}, {pt.y:.3f}) mm")
