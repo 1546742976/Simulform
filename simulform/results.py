@@ -16,6 +16,13 @@ from .dc import Result
 from .project import Project, atomic_write, write_json
 
 
+def display_value(value, places):
+    """Keep small signed readings visible without changing exported numeric data."""
+    if 0 < abs(value) < 10.0**-places:
+        return f"{value:.3g}"
+    return f"{value or 0.0:.{places}f}"
+
+
 def voltage_at(poly, x, y):
     a, b, c = poly
     dx, dy = x - a[0], y - a[1]
@@ -338,10 +345,12 @@ def export_reports(folder, runs, board=None):
     ]
     esc = html.escape
     for scene, r in enumerate(rows):
-        peak = "—" if r["peak_c"] is None else f"{r['peak_c']:.3f}"
+        peak = "—" if r["peak_c"] is None else display_value(r["peak_c"], 3)
         body.append(
-            f"""<tr data-scene="{scene}"><td><button type="button" class="pick">{esc(r["case"])}</button></td><td>{r["amps"]:.5g}</td><td>{r["min_v"]:.6f}</td>"""
-            f"<td>{r['drop_mv']:.5f}</td><td>{r['copper_mw']:.5f}</td><td>{peak}</td></tr>"
+            f"""<tr data-scene="{scene}"><td><button type="button" class="pick">{esc(r["case"])}</button></td>"""
+            f"<td>{r['amps']:.5g}</td><td>{display_value(r['min_v'], 6)}</td>"
+            f"<td>{display_value(r['drop_mv'], 5)}</td><td>{display_value(r['copper_mw'], 5)}</td>"
+            f"<td>{peak}</td></tr>"
         )
     body.append("</table>")
     for i, run in enumerate(runs, 1):
@@ -383,8 +392,9 @@ def export_reports(folder, runs, board=None):
         for load in m["loads"]:
             body.append(
                 f"<tr><td>{esc(load['name'])}</td><td>{load['amps']:.6g}</td>"
-                f"<td>{load['supply_drop_v'] * 1e3:.5f}</td><td>{load['return_drop_v'] * 1e3:.5f}</td>"
-                f"<td>{load['voltage_v']:.6f}</td></tr>"
+                f"<td>{display_value(load['supply_drop_v'] * 1e3, 5)}</td>"
+                f"<td>{display_value(load['return_drop_v'] * 1e3, 5)}</td>"
+                f"<td>{display_value(load['voltage_v'], 6)}</td></tr>"
             )
         body.append("</table>")
         for key, title in [("max_a_mm2", "铜面"), ("max_barrel_a_mm2", "孔壁")]:
@@ -397,7 +407,7 @@ def export_reports(folder, runs, board=None):
         if m["heat"]:
             h = m["heat"]
             body.append(
-                f"<p>环境 {h['ambient_c']:g} °C　最高温度 {h['peak'][2]:.3f} °C　"
+                f"<p>环境 {h['ambient_c']:g} °C　最高温度 {display_value(h['peak'][2], 3)} °C　"
                 f"热点坐标 ({h['peak'][0]:.3f}, {h['peak'][1]:.3f}) mm　热平衡偏差 {h['balance_w']:.2g} W</p>"
             )
         if m.get("mesh_change") is not None:

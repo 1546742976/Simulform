@@ -5,7 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QGridLayout, QPushButton, QSizePolicy
 
-from ..results import summary_row
+from ..results import display_value, summary_row
 from .style import divider, glyph, label, layout, row
 
 
@@ -80,11 +80,9 @@ class Readings(QFrame):
                 s = "—"
                 info = "请先计算当前工况" if not run else "请开启稳态温升后重新计算"
             else:
-                s = format(x, {"min_v": ".4f", "amps": ".3f", "drop_mv": ".3f", "peak_c": ".2f"}[k])
+                s = display_value(x, {"min_v": 4, "amps": 3, "drop_mv": 3, "peak_c": 2}[k])
                 if len(s) > 7:
-                    s = f"{x:.4g}"
-                if s.startswith("-0.") and not float(s):
-                    s = s[1:]
+                    s = f"{x:.2e}".replace("e-0", "e-") if abs(x) < 0.01 else f"{x:.4g}"
                 info = f"{title}  {x:.8g} {unit}"
                 if k in ("drop_mv", "min_v"):
                     info += "  ·  " + values["worst_load"]

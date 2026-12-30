@@ -78,15 +78,21 @@ def field_image(board, run, kind, layer, resolution=1300):
     clean = image[valid]
     lo, hi = np.min(clean), np.max(clean)
     # Limit singular corner outliers on density maps only. The legend uses ≥.
-    clipped = kind in ("loss", "density") and hi > np.percentile(clean, 99.7) * 1.08
-    if clipped:
-        hi = np.percentile(clean, 99.7)
-    if hi - lo < 1e-13:
+    clipped = False
+    if kind in ("loss", "density"):
+        cutoff = np.percentile(clean, 99.7)
+        if lo < cutoff and hi > cutoff * 1.08:
+            clipped = True
+            hi = cutoff
+    # A microamp load can produce genuine loss gradients below 1e-13 mW/mm².
+    # Only the temperature grid needs the ambient subtraction noise guard.
+    if kind in ("temp", "rise") and hi - lo < 1e-13:
         hi = lo
     pixels = np.zeros((*image.shape, 4), dtype=np.uint8)
-    pixels[valid, :3] = COLORMAP[
-        np.clip((clean - lo) * 255 / max(float(hi - lo), 1.0e-13), 0, 255).astype(int)
-    ]
+    if hi > lo:
+        pixels[valid, :3] = COLORMAP[np.clip((clean - lo) * 255 / (hi - lo), 0, 255).astype(int)]
+    else:
+        pixels[valid, :3] = COLORMAP[0]
     pixels[valid, 3] = 255
     # With Cartesian world coordinates the first image row maps to the bottom.
     q = QImage(pixels.data, image.shape[1], image.shape[0], pixels.strides[0], QImage.Format_RGBA8888)

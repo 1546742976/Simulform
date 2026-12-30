@@ -116,11 +116,23 @@ def table_controls(l, t, defaults):
 
 
 def optional_number(x):
-    return "" if x is None else f"{x:.9g}"
+    return "" if x is None else str(x).removesuffix(".0")
 
 
 def numeric(text):
     return float(text.strip()) if text.strip() else None
+
+
+def apply_overrides(values, entries):
+    """Keep an omitted layer override distinct from an extra empty slot."""
+    for i, text in enumerate(entries):
+        value = numeric(text)
+        if i < len(values):
+            if values[i] != value:
+                values[i] = value
+        elif value is not None:
+            values.extend([None] * (i - len(values)))
+            values.append(value)
 
 
 def contents(t):
@@ -211,6 +223,7 @@ class Options(QDialog):
         self.air = QComboBox()
         self.air.addItems(["自然对流", "强制风冷", "自定义"])
         self.air.setCurrentText(cfg.airflow)
+        self.initial_air = self.air.currentText()
         row(thermal, "散热条件", self.air, None, btn("填入参考换热系数", fn=self.apply_airflow))
         inputs(
             thermal,
@@ -240,6 +253,7 @@ class Options(QDialog):
             ["名称", "首端焊盘", "末端焊盘", "电阻 mΩ"],
             [[x.name, board.pad(x.a).name, board.pad(x.b).name, x.ohms * 1000] for x in self.case.links],
         )
+        self.initial_links = contents(self.links)
         links.addWidget(self.links)
         table_controls(links, self.links, ["", "", "", ""])
         probes = page("测点")
@@ -250,9 +264,12 @@ class Options(QDialog):
         probes.addWidget(self.probe_list, 1)
         probes.addWidget(label("电源和负载端自动记录。其他测点需位于本工况已求解的铜面。", "sub", True))
         requested = {board.pad(i).ident for i in self.case.probes}
+        self.initial_probes = set()
         for p in board.pads:
             if not p.net:
                 continue
+            if p.ident in requested:
+                self.initial_probes.add(p.ident)
             item = QListWidgetItem(f"{p.name}   ·   {p.net}")
             item.setCheckState(Qt.Checked if p.ident in requested else Qt.Unchecked)
             item.setData(Qt.UserRole, p.ident)
@@ -276,21 +293,31 @@ class Options(QDialog):
                 x = numeric(w.text())
                 if x is None and k in ("temperature_c", "thermal_mm", "mesh_mm", "tolerance_c"):
                     raise DesignError(w.toolTip() + " 不能为空")
-                setattr(c.settings, k, x)
+                if getattr(c.settings, k) != x:
+                    setattr(c.settings, k, x)
             data = contents(self.stack)
-            c.settings.copper_um = [numeric(r[2]) for r in data]
-            c.settings.gaps_mm = [numeric(r[4]) for r in data[:-1]]
-            c.settings.airflow = self.air.currentText()
-            c.links = [
-                Link(n, self.b.pad(a).ident, self.b.pad(b).ident, float(r) / 1000)
-                for n, a, b, r in contents(self.links)
-            ]
-            c.heat = [Heat(name, float(watts)) for name, watts in contents(self.heat)]
-            c.probes = [
+            apply_overrides(c.settings.copper_um, (r[2] for r in data))
+            apply_overrides(c.settings.gaps_mm, (r[4] for r in data[:-1]))
+            if self.air.currentText() != self.initial_air:
+                c.settings.airflow = self.air.currentText()
+            # Converting Ω to mΩ and back can alter the last bit. Preserve
+            # untouched terminal identifiers and probe order for the run signature.
+            links = contents(self.links)
+            if links != self.initial_links:
+                c.links = [
+                    Link(n, self.b.pad(a).ident, self.b.pad(b).ident, float(r) / 1000)
+                    for n, a, b, r in links
+                ]
+            heat = [Heat(name, float(watts)) for name, watts in contents(self.heat)]
+            if heat != c.heat:
+                c.heat = heat
+            probes = [
                 p.data(Qt.UserRole)
                 for i in range(self.probe_list.count())
                 if (p := self.probe_list.item(i)).checkState() == Qt.Checked
             ]
+            if set(probes) != self.initial_probes:
+                c.probes = probes
             for q in c.heat:
                 if q.ref not in {x.ref for x in self.b.components}:
                     raise DesignError("未知发热器件 " + q.ref)

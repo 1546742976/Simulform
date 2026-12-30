@@ -1,12 +1,15 @@
 """Operating-condition editor with direct board picking and named pad groups."""
 
-from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QLocale, QSignalBlocker, Qt, Signal
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
+    QDoubleSpinBox,
     QFrame,
     QInputDialog,
+    QLineEdit,
     QMessageBox,
     QScrollArea,
     QSizePolicy,
@@ -16,7 +19,51 @@ from ..board import Pad
 from ..scenario import Load, Scenario
 from .dialogs import Options, Pins
 from .inspector import Readings
-from .style import btn, divider, glyph, label, layout, number, pane, row
+from .style import btn, divider, glyph, label, layout, pane, row
+
+
+class _QuantityText(QLineEdit):
+    """Only the unfocused preview may be abbreviated, never the editable value."""
+
+    def paintEvent(self, event):
+        width = self.width() - 4
+        metrics = self.fontMetrics()
+        if self.hasFocus() or metrics.horizontalAdvance(self.text()) <= width:
+            super().paintEvent(event)
+            return
+        spin = self.parentWidget()
+        locale = self.locale()
+        locale.setNumberOptions(locale.numberOptions() | QLocale.OmitGroupSeparator)
+        for digits in range(9, 0, -1):
+            value = locale.toString(spin.value(), "g", digits)
+            text = "≈" + value + spin.suffix()
+            if metrics.horizontalAdvance(text) <= width:
+                break
+        with QPainter(self) as painter:
+            painter.setPen(self.palette().text().color())
+            painter.drawText(self.rect().adjusted(2, 0, -2, 0), Qt.AlignRight | Qt.AlignVCenter, text)
+
+
+class _Quantity(QDoubleSpinBox):
+    def __init__(self, unit, minimum, initial):
+        super().__init__()
+        self.setLineEdit(_QuantityText())
+        # QDoubleSpinBox rounds the stored number to decimals on setValue().
+        # Use Qt's full range and format only the digits needed to round-trip.
+        self.setDecimals(323)
+        self.setRange(minimum, 1.0e5)
+        self.setSingleStep(0.1)
+        self.setAlignment(Qt.AlignRight)
+        self.setSuffix("  " + unit)
+        self.setFixedWidth(140)
+        self.textChanged.connect(self.lineEdit().setToolTip)
+        self.setValue(initial)
+        self.lineEdit().setToolTip(self.text())
+
+    def textFromValue(self, value):
+        locale = self.locale()
+        locale.setNumberOptions(locale.numberOptions() | QLocale.OmitGroupSeparator)
+        return locale.toString(value, "f", QLocale.FloatingPointShortest)
 
 
 class Editor(QFrame):
@@ -64,8 +111,7 @@ class Editor(QFrame):
         self.readings = Readings()
         l.addWidget(self.readings)
         l.addSpacing(2)
-        self.volt = number(5.0, 0.0001, 1e5, "  V", 4, 0.1)
-        self.volt.setMaximumWidth(126)
+        self.volt = _Quantity("V", 0.0001, 5.0)
         self.volt.setAccessibleName("电源电压，伏")
         row(l, glyph("power", "teal"), label("电源", "heading"), None, self.volt)
         self.pin_row(l, "source", "positive", "正端")
@@ -86,8 +132,7 @@ class Editor(QFrame):
             btn("", "minus", self.remove_load, "mini", "删除负载"),
             btn("", "edit", self.rename_load, "mini", "重命名负载"),
         )
-        self.amps = number(0.0, 0.0, 1.0e5, "  A", 4, 0.1)
-        self.amps.setMaximumWidth(112)
+        self.amps = _Quantity("A", 0.0, 0.0)
         self.amps.setToolTip("所选支路的恒流负载")
         self.amps.setAccessibleName("负载电流，安")
         row(l, (self.loads, 1), self.amps)
@@ -252,16 +297,22 @@ class Editor(QFrame):
         self.update_pins()
         self.active = True
 
-    def update_values(self, *args):
+    def update_values(self, value):
         if not self.active:
             return
         c = self.project.case
-        c.source.volts = self.volt.value()
-        c.settings.precise = self.precision.currentIndex() == 1
-        c.settings.thermal = self.thermal.isChecked()
-        q = self.target("load")
-        q.amps = self.amps.value()
-        q.distribution = ["bonded", "equal"][self.method.currentIndex()]
+        # Editing one setting must never rewrite other values loaded from a file.
+        widget = self.sender()
+        if widget is self.volt:
+            c.source.volts = value
+        elif widget is self.amps:
+            self.target("load").amps = value
+        elif widget is self.precision:
+            c.settings.precise = value == 1
+        elif widget is self.thermal:
+            c.settings.thermal = value
+        elif widget is self.method:
+            self.target("load").distribution = ["bonded", "equal"][value]
         self.changed.emit()
 
     def duplicate(self):
@@ -333,7 +384,7 @@ class Editor(QFrame):
     def options(self):
         d = Options(self, self.project.board, self.project.case)
         try:
-            if d.exec() == QDialog.Accepted:
+            if d.exec() == QDialog.Accepted and d.case != self.project.case:
                 self.project.cases[self.project.index] = d.case
                 self.changed.emit()
         finally:

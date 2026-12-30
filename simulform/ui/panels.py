@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..project import is_return, rail_voltage
-from ..results import summary_row
+from ..results import display_value, summary_row
 from .canvas import LAYER_COLORS
 from .delegates import DropRow, NavRow
 from .style import btn, colors, divider, fill_table, glyph, icon, label, layout, row, set_glyph, table
@@ -249,10 +249,10 @@ class ResultsPane(QFrame):
                     [
                         c.name,
                         f"{v['amps']:.4g}",
-                        f"{v['min_v']:.5f}",
-                        f"{v['drop_mv']:.3f}",
-                        f"{v['copper_mw']:.3f}",
-                        f"{v['peak_c']:.2f}" if v["peak_c"] is not None else "—",
+                        display_value(v["min_v"], 5),
+                        display_value(v["drop_mv"], 3),
+                        display_value(v["copper_mw"], 3),
+                        display_value(v["peak_c"], 2) if v["peak_c"] is not None else "—",
                     ]
                 )
             else:
@@ -276,8 +276,8 @@ class ResultsPane(QFrame):
                     q["nearest_pad"],
                     f"{q['x_mm']:.3f}",
                     f"{q['y_mm']:.3f}",
-                    f"{q['temperature_c']:.2f}",
-                    f"{q['rise_c']:.2f}",
+                    display_value(q["temperature_c"], 2),
+                    display_value(q["rise_c"], 2),
                 ]
                 for q in self.hot
             ],
@@ -293,10 +293,10 @@ class ResultsPane(QFrame):
                 [
                     q["name"],
                     f"{q['amps']:.4g}",
-                    f"{q['supply_drop_v'] * 1000:.4f}",
-                    f"{q['return_drop_v'] * 1000:.4f}",
-                    f"{q['voltage_v']:.6f}",
-                    f"{q['drop_v'] * 1000:.4f}",
+                    display_value(q["supply_drop_v"] * 1000, 4),
+                    display_value(q["return_drop_v"] * 1000, 4),
+                    display_value(q["voltage_v"], 6),
+                    display_value(q["drop_v"] * 1000, 4),
                 ]
                 for q in m.get("loads", [])
             ],
@@ -324,8 +324,8 @@ class ResultsPane(QFrame):
                     d["pin"],
                     d["net"],
                     f"L{d['layer']}" if d.get("layer") else "—",
-                    f"{d['volts']:.6f}" if d["volts"] is not None else "未求解",
-                    f"{d['temperature_c']:.2f}" if d["temperature_c"] is not None else "—",
+                    display_value(d["volts"], 6) if d["volts"] is not None else "未求解",
+                    display_value(d["temperature_c"], 2) if d["temperature_c"] is not None else "—",
                 ]
                 for d in self.probes
             ],

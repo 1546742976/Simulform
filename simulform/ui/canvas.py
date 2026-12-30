@@ -19,6 +19,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget
 
 from ..board import Pad, Via
+from ..results import display_value
 from .field import STOPS, TITLES, field_image
 
 LAYER_COLORS = ["#3dc2a1", "#9c83e8", "#56acff", "#e28c57", "#ec6c87", "#80b9c3", "#b1c96a", "#4391cc"]
@@ -300,14 +301,21 @@ class Canvas(QWidget):
         if self.run:
             q = self.run.probe(x, y, self.layer)
             if q:
-                text += f"    {q['volts']:.6f} V    {q['drop_mv']:.3f} mV    {q['density']:.2f} A/mm²"
+                text += f"    {display_value(q['volts'], 6)} V    {display_value(q['drop_mv'], 3)} mV"
+                if self.kind == "loss":
+                    text += f"    {display_value(q['loss_mw_mm2'], 3)} mW/mm²"
+                else:
+                    text += f"    {display_value(q['density'], 2)} A/mm²"
             elif isinstance(obj, Pad) and self.board.terminal_layer(obj) == self.layer:
                 val = self.run.meta["terminal_v"].get(obj.ident)
                 if val is not None:
-                    text += f"    {val:.6f} V"
+                    text += f"    {display_value(val, 6)} V"
             temp = self.run.temperature(x, y)
             if temp is not None:
-                text += f"    {temp:.2f} °C"
+                if self.kind == "rise":
+                    text += f"    温升 {display_value(temp - self.run.meta['heat']['ambient_c'], 2)} °C"
+                else:
+                    text += f"    {display_value(temp, 2)} °C"
         self.info.emit(text)
 
     def paintEvent(self, event):
@@ -405,7 +413,7 @@ class Canvas(QWidget):
             if sum(self.board.pad(j["positive"][0]).ref == anchor.ref for j, *_ in items) > 1:
                 name = anchor.name
             name = fm.elidedText(name, Qt.ElideRight, 64)
-            reading = f"{val:.3f} V" if abs(val) < 100 else f"{val:.4g} V"
+            reading = f"{display_value(val, 3)} V" if abs(val) < 100 else f"{val:.4g} V"
             w = fm.horizontalAdvance(name) + fm.horizontalAdvance(reading) + 32
             h = 28
             xpos = bounds.left() - w - 15 if left else bounds.right() + 15
@@ -610,8 +618,11 @@ class Canvas(QWidget):
             p.setPen(pen("#ffffff", 1.4))
             p.drawEllipse(pt, 6, 6)
             p.drawLine(pt + QPointF(4, -4), pt + QPointF(23, -23))
-            p.fillRect(QRectF(pt.x() + 21, pt.y() - 43, 78, 22), QColor("#122d42"))
-            p.drawText(QRectF(pt.x() + 21, pt.y() - 43, 78, 22), Qt.AlignCenter, f"{temp:.2f} °C")
+            label = f"{display_value(temp, 2)} °C"
+            width = max(78, p.fontMetrics().horizontalAdvance(label) + 10)
+            box = QRectF(pt.x() + 21, pt.y() - 43, width, 22)
+            p.fillRect(box, QColor("#122d42"))
+            p.drawText(box, Qt.AlignCenter, label)
 
     def draw_legend(self, p):
         _, lo, hi, clipped = self.overlay
@@ -619,8 +630,8 @@ class Canvas(QWidget):
         f.setPixelSize(12)
         p.setFont(f)
         fm = p.fontMetrics()
-        first = "0" if abs(lo) < 1e-10 else f"{lo:.4g}"
-        last = ("≥" if clipped else "") + ("0" if abs(hi) < 1e-10 else f"{hi:.4g}")
+        first = f"{lo or 0.0:.4g}"
+        last = ("≥" if clipped else "") + f"{hi or 0.0:.4g}"
         title = "  ".join(TITLES[self.kind])
         w = min(174, max(62, self.width() * 0.28 - 30))
         width = (
