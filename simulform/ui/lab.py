@@ -61,10 +61,13 @@ class SignalLab(QDialog):
         self.setWindowTitle("信号与电路    ·    Simulform")
         self.setWindowIcon(icon("logo"))
         self.setWindowFlags(self.windowFlags() | Qt.WindowMinMaxButtonsHint)
-        self.setMinimumSize(750, 530)
         self.setAcceptDrops(True)
         area = owner.screen().availableGeometry()
-        self.resize(max(760, min(1430, area.width() - 40)), max(540, min(898, area.height() - 75)))
+        # On a 150% display, the waveform and result table cannot always stack.
+        compact = area.height() < 620
+        self.setMinimumSize(750, 400 if compact else 530)
+        height = area.height() - 40 if compact else max(540, min(898, area.height() - 75))
+        self.resize(max(760, min(1430, area.width() - 40)), height)
         self.solver = None
         self.inputs = None
         self.changed = False
@@ -77,7 +80,7 @@ class SignalLab(QDialog):
         root = layout(self, spacing=0)
         bar = pane("bar")
         root.addWidget(bar)
-        h = layout(bar, row=True, margin=(14, 9, 14, 9), spacing=6)
+        h = layout(bar, row=True, margin=(14, 5, 14, 5) if compact else (14, 9, 14, 9), spacing=6)
         h.addWidget(glyph("scope", "teal", 25))
         self.title = label("信号与电路", "title")
         h.addWidget(self.title)
@@ -138,7 +141,9 @@ class SignalLab(QDialog):
         side.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
         self.side_layout = layout(side, spacing=0)
         doc = pane("strip")
-        form = layout(doc, margin=(14, 10, 14, 10), spacing=6)
+        form = layout(
+            doc, margin=(14, 3, 14, 3) if compact else (14, 10, 14, 10), spacing=3 if compact else 6
+        )
         self.name = QLineEdit()
         self.name.setMaxLength(100)
         self.name.setAccessibleName("实验名称")
@@ -154,7 +159,7 @@ class SignalLab(QDialog):
         row(form, glyph("board", size=15), (self.origin, 1), self.routes_tip)
         self.side_layout.addWidget(doc)
         self.split.addWidget(side)
-        self.results = WavePane()
+        self.results = WavePane(compact=compact)
         self.results.reference_button.clicked.connect(self.compare_trace)
         self.split.addWidget(self.results)
         self.split.setStretchFactor(1, 1)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QPlainTextEdit, QProgressBar
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QPlainTextEdit, QProgressBar, QScrollArea
 
 from .. import __version__
 from ..engines import COMPONENTS, check
@@ -52,7 +52,9 @@ class EngineDialog(QDialog):
         super().__init__(owner)
         self.setWindowTitle(f"仿真组件　·　Simulform {__version__}")
         self.setWindowIcon(icon("logo"))
-        self.resize(825, 613)
+        area = self.screen().availableGeometry()
+        compact = area.height() < 653
+        self.resize(min(825, area.width() - 40), min(613, area.height() - 40))
         self.setMinimumWidth(635)
         self.worker = None
         self.pending_close = False
@@ -83,8 +85,21 @@ class EngineDialog(QDialog):
         self.progress.hide()
         root.addWidget(self.progress)
         center = pane()
-        root.addWidget(center, 1)
         body = layout(center, margin=(18, 9, 18, 12), spacing=4)
+        if compact:
+            # Only the list scrolls. Keep the selected component's log and the
+            # installation/close actions visible throughout an inspection.
+            rows = QScrollArea()
+            rows.setAccessibleName("仿真组件清单")
+            rows.setWidgetResizable(True)
+            rows.setWidget(center)
+            root.addWidget(rows, 1)
+            records = pane()
+            root.addWidget(records)
+            notes = layout(records, margin=(18, 4, 18, 6), spacing=4)
+        else:
+            root.addWidget(center, 1)
+            notes = body
         for key, item in COMPONENTS.items():
             if key in ("board", "renode"):
                 if key == "renode":
@@ -122,10 +137,10 @@ class EngineDialog(QDialog):
         self.log.setAccessibleName("组件位置与检查记录")
         self.log.setReadOnly(True)
         self.log.setStyleSheet("QPlainTextEdit{min-height:68px}")
-        self.log.setMaximumHeight(132)
-        body.addWidget(self.log, 1)
+        self.log.setMaximumHeight(76 if compact else 132)
+        notes.addWidget(self.log, 1)
         self.hint = ElidedLabel()
-        body.addWidget(self.hint)
+        notes.addWidget(self.hint)
         bottom = pane("bar")
         root.addWidget(bottom)
         self.importer = btn(

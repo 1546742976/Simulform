@@ -189,13 +189,14 @@ class Library(QDialog):
         self.setWindowIcon(icon("logo"))
         self.source = list(catalog(project.analysis.get("experiments")))
         self.key = None
-        self.setMinimumSize(695, 410)
         g = parent.screen().availableGeometry()
+        compact = g.height() < 480
+        self.setMinimumSize(695, 390 if compact else 410)
         self.resize(min(875, g.width() - 48), min(505, g.height() - 70))
         self.icons = {k: icon(code, colors()[color]) for k, (code, color) in SYMBOLS.items()}
         root = layout(self, spacing=0)
         header = pane("bar")
-        h = layout(header, row=True, margin=(18, 14, 18, 14), spacing=12)
+        h = layout(header, row=True, margin=(14, 8, 14, 8) if compact else (18, 14, 18, 14), spacing=12)
         h.addWidget(glyph("scope", "teal", 25))
         h.addWidget(label("查找实验", "title"))
         self.query = QLineEdit()
@@ -258,7 +259,7 @@ class Library(QDialog):
         v.addStretch(0)
         root.addWidget(divider())
         footer = pane("strip")
-        f = layout(footer, margin=(18, 11, 18, 11))
+        f = layout(footer, margin=(14, 7, 14, 7) if compact else (18, 11, 18, 11))
         self.go = btn("打开并运行", "play", self.choose, "primary")
         row(
             f,

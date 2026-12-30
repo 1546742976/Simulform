@@ -83,7 +83,7 @@ def statistics(c):
 
 
 class WavePane(QWidget):
-    def __init__(self, *, inspect_only=False):
+    def __init__(self, *, inspect_only=False, compact=False):
         super().__init__()
         self.inspect_only = inspect_only
         self.reference = None
@@ -94,7 +94,7 @@ class WavePane(QWidget):
         plot_layout = layout(panel, spacing=0)
         top = pane("bar")
         plot_layout.addWidget(top)
-        h = layout(top, row=True, margin=(12, 6, 10, 6), spacing=5)
+        h = layout(top, row=True, margin=(8, 3, 8, 3) if compact else (12, 6, 10, 6), spacing=5)
         self.caption = ElidedLabel("heading")
         self.caption.setText("示波器")
         self.view_mode = QComboBox()
@@ -138,6 +138,8 @@ class WavePane(QWidget):
         plot_layout.addWidget(self.legend)
         self.graphs = QStackedWidget()
         self.chart = ChartView()
+        if compact:
+            self.scope.setMinimumHeight(self.chart.minimumHeight())
         self.graphs.addWidget(self.scope)
         self.graphs.addWidget(self.chart)
         self.chart.probed.connect(self.report_probe)
@@ -147,7 +149,7 @@ class WavePane(QWidget):
         self.tip = label("左键 A   ·   右键 B   ·   滚轮缩放", "sub")
         self.tip.setToolTip(self.scope.toolTip())
         band = pane("strip")
-        bar = layout(band, row=True, margin=(14, 8, 14, 8))
+        bar = layout(band, row=True, margin=(10, 3, 10, 3) if compact else (14, 8, 14, 8))
         bar.addWidget(self.coords, 1)
         bar.addWidget(self.tip)
         plot_layout.addWidget(band)
@@ -173,14 +175,20 @@ class WavePane(QWidget):
         self.tabs.setTabVisible(3, False)
         self.tabs.setMinimumHeight(115)
         self.tabs.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
-        self.split = QSplitter(Qt.Vertical)
-        self.split.setChildrenCollapsible(False)
-        self.split.setHandleWidth(3)
-        self.split.addWidget(panel)
-        self.split.addWidget(self.tabs)
-        self.split.setStretchFactor(0, 1)
-        self.split.setStretchFactor(1, 0)
-        self.split.setSizes([550, 202])
+        if compact:
+            self.split = QTabWidget()
+            self.split.setAccessibleName("波形与分析结果")
+            self.split.addTab(panel, "波形图")
+            self.split.addTab(self.tabs, "测量与分析")
+        else:
+            self.split = QSplitter(Qt.Vertical)
+            self.split.setChildrenCollapsible(False)
+            self.split.setHandleWidth(3)
+            self.split.addWidget(panel)
+            self.split.addWidget(self.tabs)
+            self.split.setStretchFactor(0, 1)
+            self.split.setStretchFactor(1, 0)
+            self.split.setSizes([550, 202])
         root.addWidget(self.split)
         self.scope.cursorMoved.connect(self.update_readings)
 
@@ -334,8 +342,12 @@ class WavePane(QWidget):
             scope.active = 0
             scope.update()
             self.update_readings()
+            if isinstance(self.split, QTabWidget):
+                self.split.setCurrentIndex(0)
 
     def set_capture(self, c):
+        if isinstance(self.split, QTabWidget):
+            self.split.setCurrentIndex(0)
         old = (
             list(self.scope.selected)
             if self.scope.curves and list(c.channels()) == list(self.scope.curves)
