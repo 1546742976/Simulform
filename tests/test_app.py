@@ -5,7 +5,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtCore import QEventLoop, QPointF, Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
 
 from simulform.batch import solve_cases
 from simulform.board import DesignError
@@ -13,14 +12,6 @@ from simulform.project import Project
 from simulform.results import Run, export_reports
 from simulform.ui.dialogs import Options, Pins
 from simulform.ui.main import Window
-from simulform.ui.style import theme
-
-
-@pytest.fixture(scope="module")
-def app():
-    app = QApplication.instance() or QApplication([])
-    theme(app)
-    return app
 
 
 def wait_for(signal, fn, timeout=30000):

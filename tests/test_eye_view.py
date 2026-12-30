@@ -9,13 +9,11 @@ import numpy as np
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
 
 from simulform.signals.charts import GOLD, Chart, density
 from simulform.signals.lab import recipe, run_lab
 from simulform.signals.report import engineering
 from simulform.ui.chartview import ChartView
-from simulform.ui.style import theme
 
 
 def eye(**settings):
@@ -124,9 +122,7 @@ def test_missing_expected_data_does_not_invent_an_opening():
     assert probe["采样错误 / 总位数"] == probe["低电平上界"] == probe["高电平下界"] == "—"
 
 
-def test_qt_probe_across_both_ui_and_resize():
-    app = QApplication.instance() or QApplication([])
-    theme(app)
+def test_qt_probe_across_both_ui_and_resize(app):
     c = eye(phase=2)
     view = ChartView()
     try:

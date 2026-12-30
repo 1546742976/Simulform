@@ -14,13 +14,10 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from simulform.batch import solve_cases
 from simulform.project import Project
 from simulform.ui.main import Window
-from simulform.ui.style import theme
 
 
 @pytest.fixture
-def window():
-    app = QApplication.instance() or QApplication([])
-    theme(app)
+def window(app):
     w = Window(start_demo=False)
     w.show()
     w.activateWindow()

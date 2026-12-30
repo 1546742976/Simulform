@@ -16,14 +16,11 @@ from simulform.ui.engines import EngineDialog
 from simulform.ui.lab import SignalLab
 from simulform.ui.library import Library
 from simulform.ui.main import Window
-from simulform.ui.style import theme
 from simulform.ui.sweep import SweepDialog
 
 
 @pytest.fixture(params=[(853, 440), (853, 480), (911, 512), (1366, 768)])
-def desktop(request, monkeypatch):
-    app = QApplication.instance() or QApplication([])
-    theme(app)
+def desktop(request, monkeypatch, app):
     width, height = request.param
     screen = SimpleNamespace(availableGeometry=lambda: QRect(0, 0, width, height))
     for cls in (Window, SignalLab, Library, SweepDialog, EngineDialog):

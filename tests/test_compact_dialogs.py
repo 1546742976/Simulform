@@ -7,17 +7,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QPoint, QRect
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QPushButton
 
 from simulform.ui.dialogs import Options, Pins
 from simulform.ui.main import Window
-from simulform.ui.style import theme
 
 
 @pytest.mark.parametrize("width,height", [(853, 440), (853, 480), (911, 512), (1024, 576)])
-def test_compact_board_window_and_dialog_footers_fit(monkeypatch, width, height):
-    app = QApplication.instance() or QApplication([])
-    theme(app)
+def test_compact_board_window_and_dialog_footers_fit(monkeypatch, width, height, app):
     screen = SimpleNamespace(availableGeometry=lambda: QRect(0, 0, width, height))
     for cls in (Window, Options, Pins):
         monkeypatch.setattr(cls, "screen", lambda self: screen)
@@ -55,7 +52,7 @@ def test_compact_board_window_and_dialog_footers_fit(monkeypatch, width, height)
 
 
 @pytest.mark.parametrize("width,height", [(853, 440), (911, 512), (1536, 838)])
-def test_board_measurement_and_route_dialogs_keep_actions_visible(monkeypatch, width, height):
+def test_board_measurement_and_route_dialogs_keep_actions_visible(monkeypatch, width, height, app):
     from PySide6.QtWidgets import QDialog, QScrollArea, QWidget
 
     from simulform.project import Project
@@ -64,8 +61,6 @@ def test_board_measurement_and_route_dialogs_keep_actions_visible(monkeypatch, w
     from simulform.ui.pickcircuit import RouteDialog, SelectionDialog
     from simulform.ui.trace import TraceDialog
 
-    app = QApplication.instance() or QApplication([])
-    theme(app)
     screen = SimpleNamespace(availableGeometry=lambda: QRect(0, 0, width, height))
     monkeypatch.setattr(QDialog, "screen", lambda self: screen)
     owner = QWidget()
