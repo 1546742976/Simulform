@@ -1,5 +1,6 @@
 """Exercise worker deadlines and output limits with local short-lived processes."""
 
+import os
 import sys
 
 import pytest
@@ -83,6 +84,8 @@ def test_renode_uses_private_history_and_still_requires_complete_timeline(tmp_pa
 
     def without_timeline(argv, folder, cancel, timeout, extra_env):
         assert timeout == 300
+        assert argv[-2:] == ["--execute", "include @case.resc"]
+        assert (folder / "case.resc").is_file()
         config = argv[argv.index("--config") + 1]
         assert config.parent == folder
         assert config.read_text("utf8").splitlines() == [
@@ -94,3 +97,16 @@ def test_renode_uses_private_history_and_still_requires_complete_timeline(tmp_pa
     monkeypatch.setattr(renode, "run_worker", without_timeline)
     with pytest.raises(DesignError, match="未完成时间同步"):
         renode.simulate(STM, b"test", 0, RCNode(1, 0.3, 0.5, True), 100, 10)
+
+
+@pytest.mark.external
+def test_renode_two_chip_check_with_spaces_and_chinese_in_temp_path(tmp_path, monkeypatch):
+    from simulform.engines import check
+
+    if os.environ.get("SIMULFORM_TEST_RENODE") != "1":
+        pytest.skip("Set SIMULFORM_TEST_RENODE=1 with Renode 1.17.1 available")
+    folder = tmp_path / "固件 复测"
+    folder.mkdir()
+    monkeypatch.setattr(renode.tempfile, "tempdir", str(folder))
+    assert check("renode")
+    assert not list(folder.glob("simulform-elf-*"))

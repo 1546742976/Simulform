@@ -134,8 +134,20 @@ quit
         config = wd / "offline.config"
         history = wd.resolve() / "monitor.history"
         config.write_text(f"[general]\nhistory-path = {history}\n", encoding="utf8")
+        # Passing a positional script causes Renode to expand $CWD before
+        # tokenization. Resolve the fixed filename in the worker's directory
+        # instead, so spaces in the temporary path stay out of monitor syntax.
         tail = run_worker(
-            [exe, "--config", config, "--disable-gui", "--plain", "--console", "case.resc"],
+            [
+                exe,
+                "--config",
+                config,
+                "--disable-gui",
+                "--plain",
+                "--console",
+                "--execute",
+                "include @case.resc",
+            ],
             wd,
             cancel,
             # A short check exceeded 160 s on a loaded Debian VM. Allow for
