@@ -164,15 +164,27 @@ class Canvas(QWidget):
         self.set_layer(len(self.board.layers) - 1 - self.layer)
         self.viewChanged.emit()
 
-    def fit_scale(self):
+    def _fit_geometry(self):
         w, h = self.board.size
-        return max(0.001, min((self.width() - 66) / w, (self.height() - 80) / h))
+        width, height = self.width(), self.height()
+        scale = min((width - 66) / w, (height - 80) / h)
+        if height < 260:
+            # A short viewport can use the space beside the layer caption.
+            # Leave 36 px below the board for the field legend and scale.
+            between_labels = min((width - 300) / w, (height - 46) / h)
+            if between_labels > max(scale, 0.001):
+                return between_labels, -13
+        return max(0.001, scale), 0
+
+    def fit_scale(self):
+        return self._fit_geometry()[0]
 
     def fit(self):
         if not self.board:
             return
         self.center = rect(self.board.outline).center()
-        self.scale = self.fit_scale()
+        self.scale, offset = self._fit_geometry()
+        self.center.setY(self.center.y() + offset / self.scale)
         self.fit_mode = True
         self.peak = None
         self.zoomChanged.emit(100)

@@ -31,6 +31,14 @@ def test_compact_board_window_and_dialog_footers_fit(monkeypatch, width, height)
         assert window.rect().contains(run.mapTo(window, run.rect().bottomRight()))
         canvas_bottom = window.view.mapTo(window, window.view.rect().bottomRight()).y()
         assert canvas_bottom < window.result.mapTo(window, QPoint()).y()
+        view = window.view
+        view.fit()
+        # Keep the board legible without placing copper under the colour bar.
+        from simulform.ui.canvas import rect
+
+        shown = view.transform().mapRect(rect(window.project.board.outline))
+        assert shown.height() > 0.6 * view.height()
+        assert shown.top() >= 9 and shown.bottom() <= view.height() - 35
         table = window.result.compare
         assert table.viewport().height() >= 2 * table.rowHeight(0)
         board, case = window.project.board, window.project.case
