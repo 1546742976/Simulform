@@ -383,6 +383,7 @@ class CircuitInputs(QWidget):
 
 class ModelInputs(QWidget):
     edited = Signal()
+    network_loaded = Signal(str)
 
     def __init__(self, key, model, config, image=None, network=None):
         super().__init__()
@@ -538,6 +539,7 @@ class ModelInputs(QWidget):
             return
         try:
             self.attach(attach_network(path))
+            self.network_loaded.emit(str(path))
             if self.key == "rfmatch":
                 freq = self.network_info.frequency
                 points = freq[freq > 0]

@@ -27,6 +27,7 @@ from ..signals.examples import EXAMPLES
 from ..signals.lab import MODELS, recipe, run_lab
 from ..signals.report import failed_checks
 from ..signals.route import TARGETS
+from .exports import new_folder, output_file, protect_network, write_png
 from .labinputs import CircuitInputs, ModelInputs
 from .library import CIRCUITS, pick
 from .pickcircuit import LoadDialog, SelectionDialog
@@ -191,9 +192,21 @@ class SignalLab(QDialog):
             ("F11", self.toggle),
         ]:
             QShortcut(QKeySequence(key), self, activated=action)
+        self.source_files = set()
         self.install(recipe(initial))
+        self.remember_input(initial)
         if autorun:
             QTimer.singleShot(0, self.start)
+
+    def remember_input(self, name):
+        # Measurements and decks stay read-only. An experiment JSON can be
+        # edited and explicitly saved back. Never put local paths in recipes.
+        path = Path(name)
+        if path.suffix and path.suffix.lower() != ".json":
+            self.source_files.add(path.absolute())
+
+    def export_sources(self):
+        return self.project.board.source, self.project.path, *self.source_files
 
     def toggle(self):
         self.sidebar.setVisible(self.sidebar.isHidden())
@@ -265,6 +278,7 @@ class SignalLab(QDialog):
             model = MODELS[key]
             cfg = data.get("config", {})
             panel = ModelInputs(key, model, cfg, data.get("firmware"), data.get("network"))
+            panel.network_loaded.connect(self.remember_input)
             self.name.setText(cfg.get("name", model.name))
         else:
             raise DesignError("未知的实验类型")
@@ -613,6 +627,7 @@ class SignalLab(QDialog):
             data = recipe(p)
             if self.confirm():
                 self.install(data)
+                self.remember_input(p)
                 self.start()
         except (ValueError, OSError, TypeError, AttributeError, IndexError, KeyError) as e:
             self.status_text(e, "导入失败", "error")
@@ -641,11 +656,10 @@ class SignalLab(QDialog):
             data = self.validated()
             p, _ = QFileDialog.getSaveFileName(self, "保存实验配置", "experiment.json", "JSON (*.json)")
             if p:
-                if Path(p).suffix.lower() != ".json" or Path(p).resolve() == self.project.board.source:
-                    raise DesignError("请选择独立的 .json 配置文件")
-                write_json(Path(p), data)
+                path = output_file(p, ".json", sources=self.export_sources())
+                write_json(path, data)
                 self.changed = False
-                self.status_text(p, "配置已保存", "ok")
+                self.status_text(str(path), "配置已保存", "ok")
         except (ValueError, OSError, TypeError) as e:
             self.status_text(e, "保存失败", "error")
 
@@ -656,11 +670,7 @@ class SignalLab(QDialog):
         if not p:
             return
         try:
-            dest = Path(p) / "Simulform-signals"
-            n = 1
-            while dest.exists():
-                n += 1
-                dest = Path(p) / f"Simulform-signals-{n}"
+            dest = new_folder(p, "Simulform-signals")
             path = self.results.scope.capture.export(dest)
             write_json(dest / "experiment.json", self.last_data)
             self.status_text(str(path), "已导出", "ok")
@@ -680,9 +690,9 @@ class SignalLab(QDialog):
         if not p:
             return
         try:
-            if Path(p).resolve() == self.project.board.source:
-                raise DesignError("请选择独立的网络文件")
-            result = output_network(p, c)
+            path = output_file(p, ext, sources=self.export_sources(), alternatives=(".ts",))
+            protect_network(path, c.info.get("file"))
+            result = output_network(path, c)
             self.status_text(str(result), "已导出", "ok")
         except (ValueError, OSError, TypeError) as e:
             self.status_text(e, "导出失败", "error")
@@ -693,10 +703,12 @@ class SignalLab(QDialog):
         p, _ = QFileDialog.getSaveFileName(self, "导出当前波形", "waveforms.png", "PNG (*.png)")
         if not p:
             return
-        if Path(p).suffix.lower() == ".png" and self.results.plot.grab().save(p, "PNG"):
-            self.status_text(p, "图像已保存", "ok")
-        else:
-            self.status_text("请选择可写的 PNG 文件", "保存失败", "error")
+        try:
+            path = output_file(p, ".png", sources=self.export_sources())
+            write_png(path, self.results.plot.grab())
+            self.status_text(str(path), "图像已保存", "ok")
+        except (OSError, ValueError) as exc:
+            self.status_text(exc, "保存失败", "error")
 
 
 def launch_lab(name, design=None, smoke=None):

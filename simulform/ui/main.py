@@ -34,6 +34,7 @@ from ..project import Project
 from ..results import Run, export_reports
 from .canvas import Canvas
 from .controls import Editor
+from .exports import new_folder, output_file, write_png
 from .panels import Navigator, ResultsPane
 from .style import btn, divider, icon, label, layout, pane, row, set_glyph, state, theme
 from .workspace import BoardTools, ElidedLabel
@@ -480,9 +481,8 @@ class Window(QMainWindow):
             path, _ = QFileDialog.getSaveFileName(self, "保存工程", "Simulform.sform", "仿真工程 (*.sform)")
             if not path:
                 return False
-            if not path.lower().endswith(".sform"):
-                path += ".sform"
         try:
+            path = output_file(path, ".sform", sources=(self.project.board.source,), append_unknown=True)
             self.project.save(path)
             self.message("工程已保存  " + str(path))
             self.dirty = False
@@ -674,7 +674,7 @@ class Window(QMainWindow):
         try:
             from datetime import datetime
 
-            dest = Path(folder) / ("Simulform-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+            dest = new_folder(folder, "Simulform-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
             report = export_reports(dest, valid, self.project.board)
             self.message(f"已导出 {len(valid)} 组有效工况  " + str(report))
             QMessageBox.information(self, "导出完成", f"已导出 {len(valid)} 组工况。报告保存在\n{report}")
@@ -683,8 +683,14 @@ class Window(QMainWindow):
 
     def image(self):
         p, _ = QFileDialog.getSaveFileName(self, "导出当前视图", "Simulform.png", "PNG (*.png)")
-        if p and Path(p).suffix.lower() == ".png":
-            self.message("已保存  " + p if self.view.grab().save(p) else "无法保存图片")
+        if not p:
+            return
+        try:
+            path = output_file(p, ".png", sources=(self.project.board.source, self.project.path))
+            write_png(path, self.view.grab())
+            self.message(f"已保存  {path}")
+        except (OSError, ValueError) as exc:
+            self.message(str(exc))
 
     def ki_export(self):
         folder = QFileDialog.getExistingDirectory(self, "导出当前工况到 KiPI")
@@ -692,9 +698,7 @@ class Window(QMainWindow):
             try:
                 from ..kipi import write_ki
 
-                dest = Path(folder) / "Simulform-KiPI"
-                if dest.exists():
-                    dest = Path(tempfile.mkdtemp(prefix="Simulform-KiPI-", dir=folder))
+                dest = new_folder(folder, "Simulform-KiPI")
                 write_ki(self.project.board, self.project.case, dest)
                 self.message("已导出 KiPI 文件  " + str(dest))
             except (OSError, ValueError) as e:

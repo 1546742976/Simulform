@@ -1,11 +1,13 @@
 """Import, align and independently evaluate measurements."""
 
+import csv
 from pathlib import Path
 
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QTabWidget
 
 from ..measure import compare, template
 from ..results import write_rows
+from .exports import new_folder, output_file
 from .style import btn, fill_table, label, layout, row, table
 
 
@@ -19,6 +21,7 @@ class Measurements(QDialog):
         self.runs = runs
         self.data = []
         self.summary = []
+        self.sources = set()
         area = self.screen().availableGeometry()
         compact = area.height() < 640
         self.resize(min(970, area.width() - 40), min(600, area.height() - 40))
@@ -57,20 +60,34 @@ class Measurements(QDialog):
 
     def example(self):
         target, _ = QFileDialog.getSaveFileName(self, "导出模板", "measurements.csv", "CSV (*.csv)")
-        if target and Path(target).suffix.lower() == ".csv":
-            write_rows(target, list(template(self.runs)))
-            self.state.setText("模板已写入 " + target)
+        if not target:
+            return
+        try:
+            path = output_file(target, ".csv", sources=self.sources)
+            write_rows(path, list(template(self.runs)))
+            self.state.setText(f"模板已写入 {path}")
+        except (ValueError, OSError) as exc:
+            self.state.setText(f"模板未导出。{exc}")
 
     def read(self):
         source, _ = QFileDialog.getOpenFileName(self, "导入测量数据", "", "CSV (*.csv)")
         if source:
             try:
                 self.show_file(source)
-            except (ValueError, OSError) as exc:
+            except (ValueError, OSError, csv.Error) as exc:
                 QMessageBox.warning(self, "数据无法对齐", str(exc))
 
     def show_file(self, source):
-        self.data, self.summary = compare(source, self.runs)
+        self.sources.add(Path(source).absolute())
+        try:
+            self.data, self.summary = compare(source, self.runs)
+        except (ValueError, OSError, csv.Error):
+            self.data, self.summary = [], []
+            self.raw.setRowCount(0)
+            self.score.setRowCount(0)
+            self.out.setEnabled(False)
+            self.state.setText(f"{Path(source).name} 导入失败。请检查测量数据后重新导入。")
+            raise
         fill_table(
             self.raw,
             [
@@ -104,16 +121,22 @@ class Measurements(QDialog):
         )
         n = sum(x["test_count"] for x in self.summary)
         self.state.setText(
-            f"已对齐 {len(self.data)} 条读数，其中 {n} 条用于独立验证。验证数为零时不报告精度。"
+            f"{Path(source).name} 已对齐 {len(self.data)} 条读数，其中 {n} 条用于独立验证。验证数为零时不报告精度。"
         )
         self.out.setEnabled(True)
 
     def save(self):
+        if not self.data:
+            return
         folder = QFileDialog.getExistingDirectory(self, "选择导出位置")
-        if folder:
+        if not folder:
+            return
+        try:
             from datetime import datetime
 
-            path = Path(folder) / ("measure-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+            path = new_folder(folder, "measure-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
             write_rows(path / "measurements.csv", self.data)
             write_rows(path / "summary.csv", self.summary)
             self.state.setText("已导出 " + str(path))
+        except (ValueError, OSError) as exc:
+            self.state.setText(f"对照表导出失败。{exc}")
