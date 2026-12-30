@@ -14,7 +14,8 @@ from .spice_engine import files
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "Simulform"
 SITE = "runtime/lib/python3.11/site-packages/"
-PACKAGES = ("numpy", "scipy", "olefile", "shapely", "pyside6", "shiboken6")
+PACKAGES = {"numpy", "scipy", "olefile", "shapely", "pyside6", "shiboken6"}
+QT_PLATFORMS = {"libqxcb.so", "libqwayland.so", "libqminimal.so", "libqoffscreen.so"}
 START = """#!/bin/sh
 set -e
 root="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
@@ -28,7 +29,14 @@ exec "$root/runtime/bin/python3.11" -s -m simulform "$@"
 
 def include(p):
     parts = p.parts
-    if not parts[0].lower().startswith(PACKAGES):
+    package = parts[0].lower()
+    if package == "olefileio_pl.py":
+        return True  # The olefile wheel includes this top-level compatibility module.
+    if package.endswith(".dist-info"):
+        package = package.partition("-")[0]
+        if package == "pyside6_essentials":
+            package = "pyside6"
+    if package.removesuffix(".libs") not in PACKAGES:
         return False
     # Licenses reproduce the package's source paths, including include/
     # and tests/. They belong to the distribution even when headers do not.
@@ -51,9 +59,20 @@ def include(p):
         for q in parts
     ) or p.suffix in (".pyi", ".pyc", ".h", ".a"):
         return False
+    if parts[0] in ("PySide6", "shiboken6") and "cmake" in parts:
+        return False
     if parts[0] != "PySide6":
         return True
-    if str(p.name).startswith("Qt") and p.name.endswith(".so"):
+    # The wheel also ships Designer, Linguist and QML development tools.
+    # Those executables require libraries that the desktop runtime does not use.
+    if parts[:3] == ("PySide6", "Qt", "libexec") or parts[:2] == ("PySide6", "doc"):
+        return False
+    if len(parts) == 2:
+        if not p.suffix and not p.name.lower().startswith(("license", "copying", "notice")):
+            return False
+        if p.name.startswith("libpyside6qml."):
+            return False
+    if p.name.startswith("Qt") and p.name.endswith(".so"):
         return p.name.split(".")[0] in (
             "QtCore",
             "QtGui",
@@ -70,19 +89,23 @@ def include(p):
             "libQt6Svg",
             "libQt6Network",
             "libQt6OpenGL",
-            "libQt6EglFSDeviceIntegration",
             "libQt6XcbQpa",
             "libQt6WaylandClient",
+            "libQt6WlShellIntegration",
             "libQt6PrintSupport",
             "libQt6DBus",
             "libQt6Xml",
             "libQt6WaylandEglClientHwIntegration",
         )
     if parts[:3] == ("PySide6", "Qt", "translations"):
-        return "zh_CN" in p.name
+        return p.name in ("qt_zh_CN.qm", "qtbase_zh_CN.qm")
     if parts[:3] == ("PySide6", "Qt", "plugins"):
+        if parts[3] == "platforms":
+            return p.name in QT_PLATFORMS
+        # QtPdf and QtVirtualKeyboard depend on extra modules outside Essentials.
+        if p.name in ("libqpdf.so", "libqtvirtualkeyboardplugin.so"):
+            return False
         return parts[3] in (
-            "platforms",
             "xcbglintegrations",
             "platforminputcontexts",
             "wayland-shell-integration",
@@ -94,6 +117,16 @@ def include(p):
             "tls",
         )
     return True
+
+
+def include_runtime(rel):
+    if rel.parts[1] != "python3.11":
+        return rel.name.startswith("libpython")
+    # Excluding tkinter/ alone leaves its native module linked to Tcl/Tk.
+    if rel.name.partition(".")[0] in ("_tkinter", "_testclinic"):
+        return False
+    excluded = {"site-packages", "__pycache__", "idlelib", "tkinter", "ensurepip", "test", "turtledemo"}
+    return not excluded.intersection(rel.parts)
 
 
 def bundle(runtime, packages, target):
@@ -126,22 +159,8 @@ def bundle(runtime, packages, target):
             if not path.is_file() or path.is_symlink():
                 continue
             rel = path.relative_to(runtime)
-            if rel.parts[1] != "python3.11" and not path.name.startswith("libpython"):
-                continue
-            if any(
-                x in rel.parts
-                for x in (
-                    "site-packages",
-                    "__pycache__",
-                    "idlelib",
-                    "tkinter",
-                    "ensurepip",
-                    "test",
-                    "turtledemo",
-                )
-            ):
-                continue
-            add(path, "runtime/" + rel.as_posix())
+            if include_runtime(rel):
+                add(path, "runtime/" + rel.as_posix())
         for path in packages.rglob("*"):
             if path.is_file() and include(path.relative_to(packages)):
                 add(path, SITE + path.relative_to(packages).as_posix())

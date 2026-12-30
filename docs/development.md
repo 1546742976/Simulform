@@ -88,14 +88,16 @@ python -m scripts.verify_bundle dist/windows/Simulform/Simulform-cli.exe output/
 python -m scripts.verify_signals dist/windows/Simulform/Simulform-cli.exe output/windows-verification
 ```
 
-Linux x86-64 包使用 uv 提供的可移动 CPython 和二进制 wheel。构建命令可以在 Windows 上执行。目标系统需要兼容的 glibc、libstdc++、OpenGL、X11/xcb 或 Wayland 库与中文字体。在 Debian 12 的最小系统上，应在离线使用前准备好下列运行库及其系统依赖。图形环境已经提供的无需重复安装。
+Linux x86-64 包使用 uv 提供的可移动 CPython 3.11.15（python-build-standalone 20260510）和二进制 wheel。打包时只保留运行桌面所需的 Qt 模块和插件，保留第三方许可原文。构建命令可以在 Windows 上执行。目标系统需要兼容的 glibc、libstdc++、OpenGL、X11/xcb 或 Wayland 库与中文字体。在 Debian 12 的最小系统上，应在离线使用前准备好下列运行库及其系统依赖。图形环境已经提供的无需重复安装。
 
 ```text
 libgl1 libegl1 libopengl0 libglib2.0-0 libfontconfig1 libdbus-1-3
 libx11-6 libx11-xcb1 libxkbcommon0 libxkbcommon-x11-0 libxrender1 libxi6
 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0
 libxcb-shape0 libxcb-xfixes0 libxcb-randr0 libxcb-xkb1 libxcb-sync1
-libxcb-xinerama0 libxcb-xinput0 libxcb-glx0 libgomp1 fonts-noto-cjk
+libxcb-xinerama0 libxcb-xinput0 libxcb-glx0 libxcb-util1 libgomp1 fonts-noto-cjk
+libxcb-render0 libxcb-shm0 libgssapi-krb5-2 libbrotli1 libcrypt1 libzstd1
+libwayland-client0 libwayland-cursor0 libwayland-egl1 libfreetype6 zlib1g
 ```
 
 ```sh
