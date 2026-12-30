@@ -167,6 +167,10 @@ class SweepDialog(QDialog):
         self.tabs = QTabWidget()
         self.results = table([])
         self.results.setAccessibleName("工况读数对照")
+        rows = self.results.verticalHeader()
+        rows.setMinimumSectionSize(32)
+        rows.setMaximumSectionSize(96)
+        rows.setSectionResizeMode(QHeaderView.ResizeToContents)
         self.results.setSelectionBehavior(QAbstractItemView.SelectColumns)
         self.results.horizontalHeader().setSectionsClickable(True)
         self.results.horizontalHeader().sectionClicked.connect(self.choose_column)
@@ -334,13 +338,12 @@ class SweepDialog(QDialog):
                     continue
                 bad = "未通过" in v or v == "计算失败"
                 item = table.item(i, j)
+                # Keep the verdict together when a reading wraps near the right edge.
+                reading, _, verdict = v.rpartition("   ")
+                if reading and verdict in ("通过", "未通过"):
+                    item.setText(reading.rstrip() + "\n" + verdict)
                 item.setForeground(QColor(colors()["error" if bad else "ok"]))
                 item.setBackground(QColor(colors()["errorbg" if bad else "okbg"]))
-        # A check's verdict is often at the end of the cell. Make room
-        # for it when comparing several columns on a compact desktop.
-        table.resizeRowsToContents()
-        for i in range(table.rowCount()):
-            table.setRowHeight(i, max(32, min(96, table.rowHeight(i))))
         good = successful(self.cases)
         n = len(good)
         if n:

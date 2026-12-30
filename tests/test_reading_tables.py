@@ -62,3 +62,45 @@ def test_result_grid_fits_late_rows_and_gives_space_back_after_reload(app):
         assert_readable(grid)
     finally:
         grid.close()
+
+
+def test_sweep_wraps_limits_when_window_is_resized(app):
+    from PySide6.QtWidgets import QTabWidget
+
+    from simulform.signals.lab import recipe, run_lab
+    from simulform.ui.sweep import SweepDialog
+
+    data = recipe("tdr")
+    dialog = SweepDialog(None, data)
+    dialog.resize(1190, 560)
+    dialog.show()
+    try:
+        app.processEvents()
+        dialog.cases = dialog.variable.vary(data, "50, 100, 150")
+        capture = run_lab(data, None)
+        pair = "20.93 mV / 697.67 µA    通过"
+        capture.info["readings"] = {
+            "检查": "未通过    SCL 高 537.89 ns（下限 600 ns）",
+            "低电平": pair,
+        }
+        for case in dialog.cases:
+            case.capture = capture
+        dialog.display()
+        if isinstance(dialog.split, QTabWidget):
+            dialog.split.setCurrentIndex(1)
+        grid = dialog.results
+        row = next(i for i in range(grid.rowCount()) if grid.item(i, 0).text() == "检查")
+        low = next(i for i in range(grid.rowCount()) if grid.item(i, 0).text() == "低电平")
+        assert grid.item(low, 1).text().splitlines()[-1] == "通过"
+        assert grid.item(low, 1).toolTip() == pair
+        assert capture.info["readings"]["低电平"] == pair
+        heights = []
+        for width in (1190, 730, 1190):
+            dialog.resize(width, 560)
+            for _ in range(4):
+                app.processEvents()
+            heights.append(grid.rowHeight(row))
+            assert grid.rowHeight(row) >= min(96, grid.sizeHintForRow(row))
+        assert heights[0] == heights[2] < heights[1]
+    finally:
+        dialog.close()
