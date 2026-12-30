@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
@@ -42,18 +43,43 @@ class SweepWorker(QThread):
         self.variable = dialog.variable
         self.trace = dialog.trace.currentText()
         self.export = export
+        self.staging = None
+        self.cancelled = False
         self.error = ""
         self.path = None
 
+    def cancel(self):
+        # QThread clears its interrupt flag when the thread finishes. The UI
+        # still needs the cancellation decision when it receives finished.
+        self.cancelled = True
+        self.requestInterruption()
+
     def run(self):
-        stop = self.isInterruptionRequested
+        def stop():
+            return self.cancelled or self.isInterruptionRequested()
+
         try:
             if self.export:
-                self.path = export_sweep(self.export, self.variable, self.cases, self.trace, stop)
+                self.staging = TemporaryDirectory(prefix=".sf-", dir=self.export.parent)
+                folder = Path(self.staging.name) / "out"
+                self.path = export_sweep(folder, self.variable, self.cases, self.trace, stop)
             else:
                 run_cases(self.cases, self.project, self.progress.emit, stop)
         except Exception as exc:  # noqa: BLE001 - display the diagnostic in the dialog
-            self.error = str(exc)
+            self.error = str(exc) or type(exc).__name__
+
+    def finish_export(self):
+        if self.staging is None:
+            return
+        # Commit on the GUI thread so a late Cancel or Close wins even when
+        # the exporter has already returned and finished is still queued.
+        with self.staging:
+            if self.cancelled or self.error:
+                return
+            if self.export.exists():
+                raise FileExistsError(f"导出目录已被占用，请重新导出：{self.export}")
+            self.path.parent.rename(self.export)
+            self.path = self.export / self.path.name
 
 
 class SweepDialog(QDialog):
@@ -237,7 +263,7 @@ class SweepDialog(QDialog):
 
     def start(self):
         if self.worker:
-            self.worker.requestInterruption()
+            self.worker.cancel()
             self.message("停止中", "已请求取消", "warn")
             return
         self.invalidate()
@@ -259,20 +285,26 @@ class SweepDialog(QDialog):
         self.worker.start()
 
     def progressed(self, index, text):
+        if not self.worker or self.worker.cancelled:
+            return
         self.progress.setValue(index - 1)
         self.message(f"计算中　{index} / {len(self.cases)}", f"{self.variable.spec.label} = {text}", "busy")
 
     def done_work(self):
         task = self.worker
         self.worker = None
-        cancelled = task.isInterruptionRequested()
+        try:
+            task.finish_export()
+        except OSError as exc:
+            task.error = str(exc) or type(exc).__name__
         self.busy(False)
         ok = False
-        if cancelled or task.error:
+        if task.cancelled or task.error:
             if not task.export:
                 self.invalidate()
-            if cancelled:
-                self.message("已取消", "未完成的结果不计入对比。", "warn")
+            if task.cancelled:
+                hint = "导出已取消，可重新导出本次结果。" if task.export else "未完成的结果不计入对比。"
+                self.message("已取消", hint, "warn")
             else:
                 self.message("失败", task.error, "error")
         elif task.export:
