@@ -66,10 +66,10 @@ def test_lab_search_waveforms_and_sweep_fit(desktop):
     check_layout(lab, width, height, lab.run_button, lab.inputs.scroll, back)
     library = Library(lab, owner.project)
     library.show()
-    library.query.setText("i2c")
+    library.query.setText("xtalk")
     check_layout(library, width, height, library.query, library.items, library.go)
     QTest.mouseClick(library.go, Qt.LeftButton)
-    assert library.key == "i2c"
+    assert library.key == "xtalk"
     lab.install(recipe(library.key))
     lab.results.set_capture(run_lab(lab.validated(), lab.project))
     check_layout(lab, width, height, lab.results.scope, lab.results.legend, lab.sweep_button, back)
