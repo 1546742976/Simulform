@@ -86,6 +86,48 @@ def test_temperature_limit_precedes_convergence():
         simulate(b, c)
 
 
+@pytest.mark.parametrize("cache_limit, builds", [(0, [0.8, 0.4, 0.8]), (10000, [0.8, 0.4])])
+def test_precise_sweep_reuses_only_meshes(monkeypatch, cache_limit, builds):
+    from simulform import batch, dc
+
+    created = []
+    original = dc.assemble
+
+    def count(board, case, notify):
+        created.append(case.settings.mesh_mm)
+        return original(board, case, notify)
+
+    monkeypatch.setattr(batch, "MAX_CACHED_COARSE_TRIANGLES", cache_limit)
+    monkeypatch.setattr(dc, "assemble", count)
+    p = Project(reference_board(), [reference_case(i) for i in (1.0, 2.0, 2.0)])
+    p.cases[1].source.volts = 3.3
+    p.cases[2].settings.rho20 *= 1.5
+    got = []
+    assert not solve_cases(p, range(3), lambda _, r: got.append(r.meta))
+    assert created == builds + [0.8, 0.4]
+    assert [m["loads"][0]["drop_v"] for m in got] == pytest.approx([0.02, 0.04, 0.06])
+    assert got[1]["loads"][0]["voltage_v"] == pytest.approx(3.26)
+    assert [m["mesh_change"] for m in got] == pytest.approx([0.0] * 3, abs=1e-8)
+
+
+def test_failed_sweep_drops_both_meshes(monkeypatch):
+    from simulform import dc
+
+    builds = []
+    original = dc.assemble
+
+    def count(board, case, notify):
+        builds.append(case.settings.mesh_mm)
+        return original(board, case, notify)
+
+    monkeypatch.setattr(dc, "assemble", count)
+    p = Project(reference_board(), [reference_case(i) for i in (1.0, -1.0, 2.0)])
+    got = []
+    errors = solve_cases(p, range(3), lambda i, _: got.append(i))
+    assert set(errors) == {1} and got == [0, 2]
+    assert builds == [0.8, 0.4, 0.8, 0.4]
+
+
 def test_large_precise_step_keeps_requested_result_without_false_zero_change():
     b = reference_board()
     p = Project(b, [reference_case(mesh=h) for h in (0.4, 20.0, 11.0, 10.0)])

@@ -12,6 +12,10 @@ from .project import Project, write_json
 from .results import Run
 from .scenario import Scenario, bounded
 
+# Keeping one coarse mesh saves repeated triangulation in precise sweeps.
+# Larger meshes compete with the fine-grid factorization for memory.
+MAX_CACHED_COARSE_TRIANGLES = 250_000
+
 
 def geometry_key(case):
     d = case.data()
@@ -23,7 +27,7 @@ def geometry_key(case):
 
 def solve_cases(project, indices, accept, progress=lambda *_: None):
     """A failed electrical circuit must not suppress unrelated valid cases."""
-    network = None
+    network = coarse_network = None
     previous = None
     errors = {}
     for index in indices:
@@ -35,7 +39,7 @@ def solve_cases(project, indices, accept, progress=lambda *_: None):
         try:
             key = geometry_key(c)
             if key != previous:
-                network = None
+                network = coarse_network = None
             # Keep the requested solution even if a true 2:1 comparison
             # would exceed the solver's 20 mm upper limit.
             compare = (
@@ -44,9 +48,15 @@ def solve_cases(project, indices, accept, progress=lambda *_: None):
             if compare:
                 coarse = Scenario.from_dict(c.data())
                 coarse.settings.mesh_mm = 2 * c.settings.mesh_mm
-                old = simulate(project.board, coarse, lambda v, t: note(v * 0.28, "粗网格 · " + t))
+                old = simulate(
+                    project.board,
+                    coarse,
+                    lambda v, t: note(v * 0.28, "粗网格 · " + t),
+                    network=coarse_network,
+                )
                 old_drop = [q.drop_v for q in old.loads]
                 old_count = len(old.network.area)
+                coarse_network = old.network if old_count <= MAX_CACHED_COARSE_TRIANGLES else None
                 del old
             result = simulate(
                 project.board,
@@ -78,6 +88,7 @@ def solve_cases(project, indices, accept, progress=lambda *_: None):
             del result
             note(100, "完成")
         except (DesignError, ArithmeticError, ValueError, MemoryError, RuntimeError) as exc:
+            previous = network = coarse_network = None
             errors[index] = str(exc) or "网格超出内存限制"
             note(-1, errors[index])
     return errors
