@@ -1,0 +1,409 @@
+{
+  "inputs": {
+    "boards/ProDoc_PCB1_2024-05-20.epro": {
+      "source": "https://raw.githubusercontent.com/AvaotaSBC/Avaota-A1/bbd81c54c9a971e8fd9397fec958a9d9afebdffe/hardware/v1.4/02_PCB/ProDoc_PCB1_2024-05-20.epro",
+      "sha256": "b303ca06b2f094181e65f4265b11a9349b15426353ec01eebdd57d4d6fc8d6cc"
+    },
+    "boards/Gerber_PCB1_2024-05-20.zip": {
+      "source": "https://raw.githubusercontent.com/AvaotaSBC/Avaota-A1/bbd81c54c9a971e8fd9397fec958a9d9afebdffe/hardware/v1.4/03_GERBER/Gerber_PCB1_2024-05-20.zip",
+      "sha256": "61d2f7cad0137fa14660637f21957c9eda0de3962e19b1006c1df719238af749"
+    },
+    "boards/pcb.json": {
+      "source": "https://raw.githubusercontent.com/AlexGolovko/UltrasonicDeeper/1ba04c732ad30300dcb48b691b95a89c3202319c/hardware/pcb/hardcore-sonar-0.4/pcb.json",
+      "sha256": "5c93f363f232ba8e684cdcfa98de5378588e15964d398003e3d9ddf4e3dace9a"
+    },
+    "upstream/easyeda-viewer/samples/RA6E2-eprj3/RA6E2.eprj3": {
+      "source": "https://raw.githubusercontent.com/easyeda/easyeda-viewer/7f63cd8ce207f8300eea9dc37fedff44d488d672/samples/RA6E2-eprj3/RA6E2.eprj3",
+      "sha256": "a4b1f839d15161699fb45189b556bd2dc7ce4ab0a65726cb2833e0cefaf7222a"
+    },
+    "upstream/easyeda-viewer/samples/RA6E2-eprj3/pcb/PCB1.epcb2": {
+      "source": "https://raw.githubusercontent.com/easyeda/easyeda-viewer/7f63cd8ce207f8300eea9dc37fedff44d488d672/samples/RA6E2-eprj3/pcb/PCB1.epcb2",
+      "sha256": "6b115e6b10ff2d6b0508b108bd6fa189b7a0143444cbf2a65760c7d41002a84f"
+    },
+    "upstream/easyeda-viewer/samples/RA6E2-eprj3/pcb/PCB1_1.epcb2": {
+      "source": "https://raw.githubusercontent.com/easyeda/easyeda-viewer/7f63cd8ce207f8300eea9dc37fedff44d488d672/samples/RA6E2-eprj3/pcb/PCB1_1.epcb2",
+      "sha256": "0d59ae45be25e6246257ae5cf0502b7adf1e5f06e24a8183c4fe8f1c22ef4f4f"
+    },
+    "upstream/easyeda-viewer/samples/RA6E2-eprj3/pcb/PCB2.epcb2": {
+      "source": "https://raw.githubusercontent.com/easyeda/easyeda-viewer/7f63cd8ce207f8300eea9dc37fedff44d488d672/samples/RA6E2-eprj3/pcb/PCB2.epcb2",
+      "sha256": "b397d46b568a09f6f320fa3c85cfc04f8d581157b8225bfb5b79c50cb2985ba3"
+    },
+    "upstream/easyeda-viewer/samples/RA6E2-eprj3/pcb/PCB3.epcb2": {
+      "source": "https://raw.githubusercontent.com/easyeda/easyeda-viewer/7f63cd8ce207f8300eea9dc37fedff44d488d672/samples/RA6E2-eprj3/pcb/PCB3.epcb2",
+      "sha256": "1acde2f870ec1f1be935b5ffb0c300b817afe290c08bf26c2451dc982a90ec7f"
+    },
+    "upstream/easyeda-viewer/samples/RA6E2-epro2/RA6E2.epro2": {
+      "source": "https://raw.githubusercontent.com/easyeda/easyeda-viewer/7f63cd8ce207f8300eea9dc37fedff44d488d672/samples/RA6E2-epro2/RA6E2.epro2",
+      "sha256": "39a1686a90edd94721611e83df0093a6602e044b36200cbd5a6432c14d9734b5"
+    },
+    "upstream/easyeda-viewer/samples/X86-PC-eprj3/X86-PC-eprj3.eprj3": {
+      "source": "https://raw.githubusercontent.com/easyeda/easyeda-viewer/7f63cd8ce207f8300eea9dc37fedff44d488d672/samples/X86-PC-eprj3/X86-PC-eprj3.eprj3",
+      "sha256": "a435c7b07a993d9062f353a2d63006f950a78d310befba3eaf5ff3c15a9333e1"
+    },
+    "upstream/easyeda-viewer/samples/X86-PC-eprj3/pcb/PCB.epcb2": {
+      "source": "https://raw.githubusercontent.com/easyeda/easyeda-viewer/7f63cd8ce207f8300eea9dc37fedff44d488d672/samples/X86-PC-eprj3/pcb/PCB.epcb2",
+      "sha256": "9abe04a1c69404883698c2c743ec58fa5d64f05d12e667b0e1381b68d831c101"
+    }
+  },
+  "origins": {
+    "ra6e2": {
+      "count": 8,
+      "components": [
+        "C10",
+        "C11",
+        "C5",
+        "C6"
+      ],
+      "max_displacement_mm": 0.4250004200000035,
+      "zero_origin": {
+        "outside_outline": 0,
+        "same_net_centerline_hits_within_10um": 0,
+        "overlaps": [
+          {
+            "net_a": "GND",
+            "net_b": "P213",
+            "layer": 1,
+            "area_mm2": 0.03514495611793565
+          },
+          {
+            "net_a": "P212",
+            "net_b": "P213",
+            "layer": 1,
+            "area_mm2": 0.20457871473598968
+          },
+          {
+            "net_a": "XCIN",
+            "net_b": "XOUT",
+            "layer": 1,
+            "area_mm2": 0.15769024259999123
+          }
+        ]
+      },
+      "corrected": {
+        "outside_outline": 0,
+        "same_net_centerline_hits_within_10um": 5,
+        "overlaps": []
+      }
+    },
+    "x86_pc": {
+      "count": 54,
+      "components": [
+        "PCIEX1_1",
+        "PL10",
+        "PL11",
+        "PL12",
+        "PL13",
+        "PL14",
+        "PL15",
+        "PL16",
+        "PL18"
+      ],
+      "max_displacement_mm": 99.91776803920362,
+      "zero_origin": {
+        "outside_outline": 38,
+        "same_net_centerline_hits_within_10um": 0
+      },
+      "corrected": {
+        "outside_outline": 0,
+        "same_net_centerline_hits_within_10um": 26
+      }
+    },
+    "avaota_fan": {
+      "zero_origin": {
+        "distance_to_matching_drill_mm": [
+          6.061002799999997,
+          6.061002799999997
+        ]
+      },
+      "corrected": {
+        "distance_to_matching_drill_mm": [
+          4.000199999073914e-06,
+          4.0001999991449645e-06
+        ]
+      }
+    }
+  },
+  "standard": {
+    "name": "pcb",
+    "fingerprint": "5c93f363f232ba8e684cdcfa98de5378588e15964d398003e3d9ddf4e3dace9a",
+    "counts": {
+      "layers": 2,
+      "components": 63,
+      "pads": 207,
+      "vias": 75,
+      "traces": 159,
+      "regions": 3
+    },
+    "layer_data": [
+      {
+        "name": "Top",
+        "copper_um": null,
+        "dielectric_mm": null,
+        "er": null
+      },
+      {
+        "name": "Bottom",
+        "copper_um": null,
+        "dielectric_mm": null,
+        "er": null
+      }
+    ],
+    "case": {
+      "name": "DC 100 mA",
+      "source": {
+        "positive": [
+          "U3.1"
+        ],
+        "negative": [
+          "U3.3",
+          "U3.9",
+          "U3.11"
+        ],
+        "volts": 3.3
+      },
+      "loads": [
+        {
+          "name": "U2",
+          "positive": [
+            "U2.1"
+          ],
+          "negative": [
+            "U2.9",
+            "U2.19",
+            "U2.20",
+            "U2.21",
+            "U2.22",
+            "U2.23",
+            "U2.24",
+            "U2.25",
+            "U2.26",
+            "U2.27"
+          ],
+          "amps": 0.1,
+          "distribution": "equal"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": true,
+        "mesh_mm": 0.2,
+        "temperature_c": 20.0,
+        "copper_um": [
+          35,
+          35
+        ],
+        "gaps_mm": [],
+        "board_mm": 1.6,
+        "plating_um": 20.0,
+        "rho20": 1.724e-08,
+        "tcr": null,
+        "thermal": false,
+        "thermal_mm": 1.0,
+        "h_top": null,
+        "h_bottom": null,
+        "k_board": null,
+        "k_copper": null,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [],
+      "probes": []
+    },
+    "primary": {
+      "mesh_mm": 0.2,
+      "triangles": 155247,
+      "load": {
+        "name": "U2",
+        "amps": 0.1,
+        "positive_v": 3.2988296583512433,
+        "negative_v": 0.00019128023754919592,
+        "supply_drop_v": 0.0011703416487565865,
+        "return_drop_v": 0.00019128023754919592,
+        "voltage_v": 3.298638378113694,
+        "drop_v": 0.0013616218863057824
+      },
+      "source_a": 0.09999999999986892,
+      "kcl_error_a": 3.742228749104015e-12,
+      "power_error": 4.910124289182021e-12,
+      "copper_w": 0.00013616218862990968,
+      "max_abs_via_a": 0.04944489226370146
+    },
+    "fine": {
+      "mesh_mm": 0.15,
+      "triangles": 268533,
+      "load": {
+        "name": "U2",
+        "amps": 0.1,
+        "positive_v": 3.2988270921189033,
+        "negative_v": 0.00019165119039693342,
+        "supply_drop_v": 0.0011729078810965526,
+        "return_drop_v": 0.00019165119039693342,
+        "voltage_v": 3.298635440928506,
+        "drop_v": 0.001364559071493486
+      },
+      "source_a": 0.09999999999997175,
+      "kcl_error_a": 1.6761869670034457e-12,
+      "power_error": 1.97126357233658e-12,
+      "copper_w": 0.00013645590714907963,
+      "max_abs_via_a": 0.04954358069750372
+    },
+    "mesh_relative_change": 0.0021524793239540477,
+    "container_delta_v": {
+      "zip": 0.0
+    },
+    "kipi_zone_edges_trimmed": 0,
+    "kipi_trimmed_area_mm2": 0,
+    "kipi": {
+      "drop_v": 0.001361963567646285,
+      "delta_v": -3.416813405025202e-07,
+      "delta_over_kipi": -0.0002508740678673265,
+      "groups": {
+        "+3.3V": {
+          "converged": true,
+          "energy_error": 2.4965614324522883e-12
+        },
+        "GND": {
+          "converged": true,
+          "energy_error": 8.236928348379125e-12
+        }
+      }
+    }
+  },
+  "professional": {
+    "name": "PCB1",
+    "fingerprint": "01784c0aae9252282e88236a59a8a304e19b7af0138e4ae90d7647dd4eeddda6",
+    "counts": {
+      "layers": 2,
+      "components": 35,
+      "pads": 175,
+      "vias": 113,
+      "traces": 677,
+      "regions": 252
+    },
+    "layer_data": [
+      {
+        "name": "Top Layer",
+        "copper_um": 35.026599999999995,
+        "dielectric_mm": 1.5100045999999998,
+        "er": 4.5
+      },
+      {
+        "name": "Bottom Layer",
+        "copper_um": 35.0012,
+        "dielectric_mm": null,
+        "er": null
+      }
+    ],
+    "case": {
+      "name": "DC 100 mA",
+      "source": {
+        "positive": [
+          "USB1.2",
+          "USB1.11"
+        ],
+        "negative": [
+          "USB1.1",
+          "USB1.12"
+        ],
+        "volts": 5.0
+      },
+      "loads": [
+        {
+          "name": "LDO1",
+          "positive": [
+            "LDO1.1"
+          ],
+          "negative": [
+            "LDO1.2"
+          ],
+          "amps": 0.1,
+          "distribution": "equal"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": true,
+        "mesh_mm": 0.2,
+        "temperature_c": 20.0,
+        "copper_um": [],
+        "gaps_mm": [],
+        "board_mm": null,
+        "plating_um": 20.0,
+        "rho20": 1.724e-08,
+        "tcr": null,
+        "thermal": false,
+        "thermal_mm": 1.0,
+        "h_top": null,
+        "h_bottom": null,
+        "k_board": null,
+        "k_copper": null,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [],
+      "probes": []
+    },
+    "primary": {
+      "mesh_mm": 0.2,
+      "triangles": 93052,
+      "load": {
+        "name": "LDO1",
+        "amps": 0.1,
+        "positive_v": 4.999728480295925,
+        "negative_v": 0.00019956673244243185,
+        "supply_drop_v": 0.00027151970407490294,
+        "return_drop_v": 0.00019956673244243185,
+        "voltage_v": 4.999528913563482,
+        "drop_v": 0.00047108643651733477
+      },
+      "source_a": 0.10000000000056607,
+      "kcl_error_a": 5.44109202138543e-12,
+      "power_error": 1.4211719752732964e-12,
+      "copper_w": 4.7108643651666535e-05,
+      "max_abs_via_a": 0.05083263666350957
+    },
+    "fine": {
+      "mesh_mm": 0.15,
+      "triangles": 124945,
+      "load": {
+        "name": "LDO1",
+        "amps": 0.1,
+        "positive_v": 4.999727953204264,
+        "negative_v": 0.00020041728231672017,
+        "supply_drop_v": 0.0002720467957363604,
+        "return_drop_v": 0.00020041728231672017,
+        "voltage_v": 4.999527535921947,
+        "drop_v": 0.00047246407805308057
+      },
+      "source_a": 0.09999999999758098,
+      "kcl_error_a": 9.77820602265922e-12,
+      "power_error": 1.2837155240484312e-11,
+      "copper_w": 4.724640780470156e-05,
+      "max_abs_via_a": 0.050875135290128624
+    },
+    "mesh_relative_change": 0.0029158651413727717,
+    "container_delta_v": {
+      "epcb2": 0.0,
+      "epro2": 0.0
+    },
+    "kipi_zone_edges_trimmed": 11,
+    "kipi_trimmed_area_mm2": 4.657895905858106e-06,
+    "kipi": {
+      "drop_v": 0.0004852758836566551,
+      "delta_v": -1.4189447139320317e-05,
+      "delta_over_kipi": -0.029239959407007556,
+      "groups": {
+        "+5V": {
+          "converged": true,
+          "energy_error": 5.406018209854807e-12
+        },
+        "GND": {
+          "converged": true,
+          "energy_error": 1.9754341202912273e-13
+        }
+      }
+    }
+  }
+}

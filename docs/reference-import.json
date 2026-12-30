@@ -1,0 +1,448 @@
+{
+  "loop0": [
+    {
+      "name": "1 Main board",
+      "cad_header": {
+        "title": "1 Main board",
+        "format": "EasyEDA Pro 2",
+        "key": "64774c80a0e6d9c1",
+        "size_mm": [
+          18.399998760000003,
+          27.699997940000003
+        ],
+        "layers": [
+          "Top Layer",
+          "In1.Cu",
+          "In2.Cu",
+          "In3.Cu",
+          "In4.Cu",
+          "In5.Cu",
+          "In6.Cu",
+          "Bottom Layer"
+        ],
+        "components": 113,
+        "pads": 643,
+        "traces": 892,
+        "vias": 669,
+        "regions": 16,
+        "nets": 82,
+        "holes": 2,
+        "issues": [],
+        "fingerprint": "5901b18f3ba114c56fbe837918f7024895791dc4bb93ba75edfe4e4f5d864e20"
+      },
+      "ad_header": {
+        "title": "Loop0_Main_Board",
+        "format": "Altium ASCII",
+        "key": "pcb",
+        "size_mm": [
+          18.399999345833322,
+          27.699998517317695
+        ],
+        "layers": [
+          "Top Layer",
+          "In1.Cu",
+          "In2.Cu",
+          "In3.Cu",
+          "In4.Cu",
+          "In5.Cu",
+          "In6.Cu",
+          "Bottom Layer"
+        ],
+        "components": 113,
+        "pads": 643,
+        "traces": 892,
+        "vias": 669,
+        "regions": 16,
+        "nets": 82,
+        "holes": 2,
+        "issues": [],
+        "fingerprint": "29a08bc43e543f2fa5f80bdabcacb367d0ea5e04085f52bdeec42d5d9a293488"
+      },
+      "offset_mm": [
+        23.79999616583332,
+        -203.90000310268232
+      ],
+      "outline_delta_mm2": 5.538833857192299e-05,
+      "net_name_delta": [],
+      "pads": {
+        "count": 643,
+        "max_position_mm": 1.69201045732562e-06,
+        "wrong_net_span_or_id": [],
+        "max_drill_difference_mm": 0.0
+      },
+      "vias": {
+        "count": 669,
+        "max_position_mm": 8.224940199821892e-07,
+        "wrong_net_span_or_id": [],
+        "max_drill_difference_mm": 0.0009397999999999906
+      },
+      "via_spans": {
+        "L1-L8": 63,
+        "L1-L2": 159,
+        "L7-L8": 79,
+        "L1-L3": 178,
+        "L3-L6": 154,
+        "L6-L8": 36
+      }
+    },
+    {
+      "name": "2 Sensor board",
+      "cad_header": {
+        "title": "2 Sensor board",
+        "format": "EasyEDA Pro 2",
+        "key": "906062b632f6b8d8",
+        "size_mm": [
+          43.6561992,
+          19.099999899999986
+        ],
+        "layers": [
+          "Top Layer",
+          "In1.Cu",
+          "In2.Cu",
+          "Bottom Layer"
+        ],
+        "components": 56,
+        "pads": 188,
+        "traces": 562,
+        "vias": 205,
+        "regions": 11,
+        "nets": 45,
+        "holes": 0,
+        "issues": [],
+        "fingerprint": "5901b18f3ba114c56fbe837918f7024895791dc4bb93ba75edfe4e4f5d864e20"
+      },
+      "ad_header": {
+        "title": "Loop0_Sensor_Board",
+        "format": "Altium ASCII",
+        "key": "pcb",
+        "size_mm": [
+          43.65619919999999,
+          19.099999899999986
+        ],
+        "layers": [
+          "Top Layer",
+          "In1.Cu",
+          "In2.Cu",
+          "Bottom Layer"
+        ],
+        "components": 56,
+        "pads": 188,
+        "traces": 562,
+        "vias": 205,
+        "regions": 11,
+        "nets": 45,
+        "holes": 0,
+        "issues": [],
+        "fingerprint": "9de8a373444536e0164fad09c8b14c5dd3b277ab6b34b028b5b3de421110016a"
+      },
+      "offset_mm": [
+        -5.606211800000011,
+        -185.49999984
+      ],
+      "outline_delta_mm2": 1.1148552942695787e-05,
+      "net_name_delta": [],
+      "pads": {
+        "count": 188,
+        "max_position_mm": 2.396231200190991e-06,
+        "wrong_net_span_or_id": [],
+        "max_drill_difference_mm": 0.0
+      },
+      "vias": {
+        "count": 205,
+        "max_position_mm": 3.1776437161565096e-14,
+        "wrong_net_span_or_id": [],
+        "max_drill_difference_mm": 0.0009397999999999906
+      },
+      "via_spans": {
+        "L1-L2": 24,
+        "L2-L3": 20,
+        "L1-L4": 161
+      }
+    },
+    {
+      "name": "3 Charging coil",
+      "cad_header": {
+        "title": "3 Charging coil",
+        "format": "EasyEDA Pro 2",
+        "key": "9be76d27c9839225",
+        "size_mm": [
+          27.399998539999984,
+          29.849998720000002
+        ],
+        "layers": [
+          "Top Layer",
+          "Bottom Layer"
+        ],
+        "components": 4,
+        "pads": 4,
+        "traces": 29,
+        "vias": 9,
+        "regions": 3,
+        "nets": 1,
+        "holes": 0,
+        "issues": [],
+        "fingerprint": "5901b18f3ba114c56fbe837918f7024895791dc4bb93ba75edfe4e4f5d864e20"
+      },
+      "ad_header": {
+        "title": "Loop0_Charging_Coil",
+        "format": "Altium ASCII",
+        "key": "pcb",
+        "size_mm": [
+          27.39999824732537,
+          29.849999079710813
+        ],
+        "layers": [
+          "Top Layer",
+          "Bottom Layer"
+        ],
+        "components": 4,
+        "pads": 4,
+        "traces": 29,
+        "vias": 9,
+        "regions": 3,
+        "nets": 1,
+        "holes": 0,
+        "issues": [],
+        "fingerprint": "401cbb39c5228755bfc80ee02fd67aaed8ff36bacb7e38d6048d9e0a77ad60e6"
+      },
+      "offset_mm": [
+        23.79999746761456,
+        -205.75000252
+      ],
+      "outline_delta_mm2": 6.416443866746686e-05,
+      "net_name_delta": [],
+      "pads": {
+        "count": 4,
+        "max_position_mm": 6.523854381157441e-07,
+        "wrong_net_span_or_id": [],
+        "max_drill_difference_mm": 0.0
+      },
+      "vias": {
+        "count": 9,
+        "max_position_mm": 6.523854523265988e-07,
+        "wrong_net_span_or_id": [],
+        "max_drill_difference_mm": 0.0010794999999999833
+      },
+      "via_spans": {
+        "L1-L2": 9
+      }
+    },
+    {
+      "name": "4 Charger pack",
+      "cad_header": {
+        "title": "4 Charger pack",
+        "format": "EasyEDA Pro 2",
+        "key": "a00f3543a2319083",
+        "size_mm": [
+          33.999998039999994,
+          43.00000035999999
+        ],
+        "layers": [
+          "Top Layer",
+          "In1.Cu",
+          "In2.Cu",
+          "Bottom Layer"
+        ],
+        "components": 87,
+        "pads": 253,
+        "traces": 550,
+        "vias": 416,
+        "regions": 29,
+        "nets": 55,
+        "holes": 6,
+        "issues": [],
+        "fingerprint": "5901b18f3ba114c56fbe837918f7024895791dc4bb93ba75edfe4e4f5d864e20"
+      },
+      "ad_header": {
+        "title": "Loop0_Charger_Board",
+        "format": "Altium ASCII",
+        "key": "pcb",
+        "size_mm": [
+          33.99999803999998,
+          43.00000036
+        ],
+        "layers": [
+          "Top Layer",
+          "In1.Cu",
+          "In2.Cu",
+          "Bottom Layer"
+        ],
+        "components": 87,
+        "pads": 253,
+        "traces": 550,
+        "vias": 416,
+        "regions": 29,
+        "nets": 55,
+        "holes": 6,
+        "issues": [],
+        "fingerprint": "1729c83fb0bc5b7a9769388934217302e417274735541c0506659c428628129b"
+      },
+      "offset_mm": [
+        23.800000659999995,
+        -219.20000102
+      ],
+      "outline_delta_mm2": 3.319724555105757e-06,
+      "net_name_delta": [],
+      "pads": {
+        "count": 253,
+        "max_position_mm": 1.4810617576058193e-06,
+        "wrong_net_span_or_id": [],
+        "max_drill_difference_mm": 1.0159999999093117e-06
+      },
+      "vias": {
+        "count": 416,
+        "max_position_mm": 5.859285502108464e-14,
+        "wrong_net_span_or_id": [],
+        "max_drill_difference_mm": 0.0002793999999999852
+      },
+      "via_spans": {
+        "L1-L4": 416
+      }
+    }
+  ],
+  "ipc": {
+    "points": 669,
+    "max_position_mm": 0.0017816828144042792,
+    "wrong_name_or_net": []
+  },
+  "drill": {
+    "count": 416,
+    "max_position_mm": 1.8809571979864104e-06,
+    "max_drill_difference_mm": 6.000000000172534e-07
+  },
+  "copper": {
+    "EasyEDA Pro 2": {
+      "layers": [
+        {
+          "layer": 1,
+          "gerber_mm2": 815.1388528069086,
+          "imported_mm2": 814.4952407730481,
+          "xor_mm2": 0.6551794402339576,
+          "xor_percent": 0.08037642151123883,
+          "largest_spot_mm2": 0.0010502389328200068
+        },
+        {
+          "layer": 2,
+          "gerber_mm2": 914.6281850948209,
+          "imported_mm2": 914.2158149148817,
+          "xor_mm2": 0.4220118302240352,
+          "xor_percent": 0.04614026082962713,
+          "largest_spot_mm2": 0.0011571893161129913
+        },
+        {
+          "layer": 3,
+          "gerber_mm2": 868.0434343304314,
+          "imported_mm2": 867.5849659834736,
+          "xor_mm2": 0.46844798504983226,
+          "xor_percent": 0.053965961439610605,
+          "largest_spot_mm2": 0.001677266324937807
+        },
+        {
+          "layer": 4,
+          "gerber_mm2": 1051.5860210694034,
+          "imported_mm2": 1051.0628087413415,
+          "xor_mm2": 0.5348970338446298,
+          "xor_percent": 0.05086574213878099,
+          "largest_spot_mm2": 0.0011375670331293314
+        }
+      ],
+      "shorts": []
+    },
+    "Altium ASCII": {
+      "layers": [
+        {
+          "layer": 1,
+          "gerber_mm2": 815.1388528069086,
+          "imported_mm2": 814.7185202172213,
+          "xor_mm2": 0.4981184257459008,
+          "xor_percent": 0.06110841411014129,
+          "largest_spot_mm2": 0.0009377565202871486
+        },
+        {
+          "layer": 2,
+          "gerber_mm2": 914.6281850948209,
+          "imported_mm2": 914.3704188066188,
+          "xor_mm2": 0.318931793327111,
+          "xor_percent": 0.034870103340850674,
+          "largest_spot_mm2": 0.0005135829274505951
+        },
+        {
+          "layer": 3,
+          "gerber_mm2": 868.0434343304314,
+          "imported_mm2": 867.7507021642285,
+          "xor_mm2": 0.35728147552055517,
+          "xor_percent": 0.041159400715489035,
+          "largest_spot_mm2": 0.000642319825566526
+        },
+        {
+          "layer": 4,
+          "gerber_mm2": 1051.5860210694034,
+          "imported_mm2": 1051.2476279554855,
+          "xor_mm2": 0.4107882008419717,
+          "xor_percent": 0.039063680251685294,
+          "largest_spot_mm2": 0.0009136014536757761
+        }
+      ],
+      "shorts": []
+    }
+  },
+  "avaota": {
+    "board": {
+      "title": "PCB1",
+      "format": "EasyEDA Pro 1",
+      "key": "d2b618bfe4e547b2ad295bd5ee99d5cf",
+      "size_mm": [
+        100.00000065999998,
+        74.99999986
+      ],
+      "layers": [
+        "Top Layer",
+        "GND1",
+        "内层2",
+        "VCC",
+        "内层4",
+        "Inner5",
+        "GND2",
+        "Bottom Layer"
+      ],
+      "components": 489,
+      "pads": 2562,
+      "traces": 10748,
+      "vias": 1124,
+      "regions": 6314,
+      "nets": 452,
+      "holes": 0,
+      "issues": [
+        "e13824 · GND · 缺少已填充铜面，请在 EDA 重新铺铜后导出"
+      ],
+      "fingerprint": "b303ca06b2f094181e65f4265b11a9349b15426353ec01eebdd57d4d6fc8d6cc"
+    },
+    "drill": {
+      "count": 1124,
+      "max_position_mm": 6.734567553017146e-06,
+      "max_drill_difference_mm": 6.000000000172534e-07
+    }
+  },
+  "ad_binary": {
+    "title": "PCB_Business_Card",
+    "format": "Altium PCB 6",
+    "key": "PCB_Business_Card.PcbDoc",
+    "size_mm": [
+      85.59999898000002,
+      54.00000122
+    ],
+    "layers": [
+      "Top Layer",
+      "Bottom Layer"
+    ],
+    "components": 7,
+    "pads": 20,
+    "traces": 706,
+    "vias": 1,
+    "regions": 0,
+    "nets": 7,
+    "holes": 0,
+    "issues": [],
+    "fingerprint": "4b63c479c2d69f588ef7dfb9aa2bb6e7484d0525b25674258581953fd39b0aaa"
+  }
+}

@@ -1,0 +1,631 @@
+{
+  "platform": "Windows-10-10.0.26300-SP0",
+  "mode": "calculated, no antenna hardware measurements",
+  "parameters": {
+    "solver": "openems",
+    "geometry": "board",
+    "pad": "",
+    "reference": "GND",
+    "length": 32.0,
+    "width": 40.0,
+    "feed": -6.0,
+    "board_x": 60.0,
+    "board_y": 60.0,
+    "height": 1.524,
+    "er": 3.38,
+    "tan_delta": 0.001,
+    "ref_freq": 2450000000.0,
+    "start": 1000000000.0,
+    "stop": 3000000000.0,
+    "points": 401,
+    "observe": "best",
+    "hz": 2450000000.0,
+    "z0": 50.0,
+    "match_db": 10.0,
+    "metric": "gain",
+    "angles": "360",
+    "mesh": 20,
+    "layers": 4,
+    "boundary": "MUR",
+    "decay": 60
+  },
+  "analytic": {
+    "dipole": {
+      "frequency_hz": 1000000000.0,
+      "directivity_dbi": 2.1508803745492227,
+      "gain_dbi": 2.1508803745492227,
+      "realized_gain_dbi": 1.5058785219799418,
+      "radiation_efficiency": 1.0,
+      "s11_db": -8.600743742281239,
+      "input_r_ohm": 73.07901023601698,
+      "input_x_ohm": 42.51511467692404,
+      "max_gamma": 0.9075931383799032,
+      "e_width_deg": 78.07799390808128,
+      "h_width_deg": null,
+      "engine": "Simulform · 细线振子",
+      "checks": {
+        "matching": false,
+        "power": true
+      },
+      "matched_band": {
+        "low_hz": 933077273.4260256,
+        "high_hz": 992331485.1777413,
+        "width_hz": 59254211.75171566,
+        "clipped": false
+      }
+    },
+    "array": {
+      "frequency_hz": 1000000000.0,
+      "directivity_dbi": 11.95504452459775,
+      "gain_dbi": 11.95504452459775,
+      "realized_gain_dbi": 11.31004267202847,
+      "radiation_efficiency": 1.0,
+      "s11_db": -8.600743742281239,
+      "input_r_ohm": 73.07901023601698,
+      "input_x_ohm": 42.51511467692404,
+      "max_gamma": 0.9075931383799032,
+      "e_width_deg": 78.07799390808128,
+      "h_width_deg": 13.642500718672292,
+      "engine": "Simulform · 线阵叠加",
+      "checks": {
+        "no_grating_lobes": true,
+        "matching": false,
+        "power": true
+      },
+      "matched_band": {
+        "low_hz": 933077273.4260256,
+        "high_hz": 992331485.1777413,
+        "width_hz": 59254211.75171566,
+        "clipped": false
+      }
+    },
+    "patch": {
+      "frequency_hz": 2515000000.0,
+      "directivity_dbi": 6.326051670881335,
+      "gain_dbi": 6.092453329194125,
+      "realized_gain_dbi": 5.806438736065158,
+      "radiation_efficiency": 0.9476329777794916,
+      "s11_db": -11.956183674394671,
+      "input_r_ohm": 83.14450399403049,
+      "input_x_ohm": -5.782940073372201,
+      "max_gamma": 0.9999340731699544,
+      "e_width_deg": 137.27567882778092,
+      "h_width_deg": 80.25901695613754,
+      "engine": "Simulform · TM10 双缝",
+      "checks": {
+        "near_mode": true,
+        "matching": true,
+        "power": true
+      },
+      "matched_band": {
+        "low_hz": 2501166576.644685,
+        "high_hz": 2526223608.432607,
+        "width_hz": 25057031.787922382,
+        "clipped": false
+      },
+      "at_2450_mhz": {
+        "s11_db": -2.568128288979179,
+        "r_ohm": 9.55222795569449,
+        "x_ohm": 27.075732333392327
+      }
+    },
+    "short": {
+      "frequency_hz": 1000000000.0,
+      "directivity_dbi": 1.7644875644581983,
+      "gain_dbi": 1.7644875644581983,
+      "realized_gain_dbi": -46.27341640994682,
+      "radiation_efficiency": 1.0,
+      "s11_db": -6.823344921769449e-05,
+      "input_r_ohm": 0.49476644709570305,
+      "input_x_ohm": -2509.125540471633,
+      "max_gamma": 0.9999968067860545,
+      "e_width_deg": 89.88213826569056,
+      "h_width_deg": null,
+      "engine": "Simulform · 细线振子",
+      "checks": {
+        "matching": false,
+        "power": true
+      },
+      "matched_band": null
+    },
+    "grating": {
+      "frequency_hz": 1000000000.0,
+      "directivity_dbi": 11.542143009045219,
+      "gain_dbi": 11.542143009045219,
+      "realized_gain_dbi": 10.897141156475938,
+      "radiation_efficiency": 1.0,
+      "s11_db": -8.600743742281239,
+      "input_r_ohm": 73.07901023601698,
+      "input_x_ohm": 42.51511467692404,
+      "max_gamma": 0.9075931383799032,
+      "e_width_deg": null,
+      "h_width_deg": 7.390325578240878,
+      "engine": "Simulform · 线阵叠加",
+      "checks": {
+        "no_grating_lobes": false,
+        "matching": false,
+        "power": true
+      },
+      "matched_band": {
+        "low_hz": 933077273.4260256,
+        "high_hz": 992331485.1777413,
+        "width_hz": 59254211.75171566,
+        "clipped": false
+      }
+    },
+    "epcb2": {
+      "frequency_hz": 2515000000.0,
+      "directivity_dbi": 6.326051670881335,
+      "gain_dbi": 6.092453329194125,
+      "realized_gain_dbi": 5.806438736065162,
+      "radiation_efficiency": 0.9476329777794916,
+      "s11_db": -11.956183674394714,
+      "input_r_ohm": 83.14450399403026,
+      "input_x_ohm": -5.782940073372185,
+      "max_gamma": 0.9999340731699544,
+      "e_width_deg": 137.27567882778092,
+      "h_width_deg": 80.25901695613754,
+      "engine": "Simulform · TM10 双缝",
+      "checks": {
+        "near_mode": true,
+        "matching": true,
+        "power": true
+      },
+      "matched_band": {
+        "low_hz": 2501166576.644685,
+        "high_hz": 2526223608.432607,
+        "width_hz": 25057031.787922382,
+        "clipped": false
+      },
+      "at_2450_mhz": {
+        "s11_db": -2.5681282889791768,
+        "r_ohm": 9.552227955694462,
+        "x_ohm": 27.075732333392246
+      },
+      "board_fingerprint": "aa812b5d125caef3ef0f6f7e6ee6e88a00e831059f870436e5692179d9e992f3"
+    },
+    "PcbDoc": {
+      "frequency_hz": 2515000000.0,
+      "directivity_dbi": 6.326051670881335,
+      "gain_dbi": 6.092453329194125,
+      "realized_gain_dbi": 5.806438736065158,
+      "radiation_efficiency": 0.9476329777794916,
+      "s11_db": -11.956183674394671,
+      "input_r_ohm": 83.14450399403049,
+      "input_x_ohm": -5.782940073372201,
+      "max_gamma": 0.9999340731699544,
+      "e_width_deg": 137.27567882778092,
+      "h_width_deg": 80.25901695613754,
+      "engine": "Simulform · TM10 双缝",
+      "checks": {
+        "near_mode": true,
+        "matching": true,
+        "power": true
+      },
+      "matched_band": {
+        "low_hz": 2501166576.644685,
+        "high_hz": 2526223608.432607,
+        "width_hz": 25057031.787922382,
+        "clipped": false
+      },
+      "at_2450_mhz": {
+        "s11_db": -2.568128288979179,
+        "r_ohm": 9.55222795569449,
+        "x_ohm": 27.075732333392327
+      },
+      "board_fingerprint": "3503a9f03b5b97181fb5e53b480f427fa15f31ede41ecb94bbcbbf3df5a6e4da"
+    }
+  },
+  "analytic_board_max_s11_difference": 2.053349905459987e-15,
+  "official_setup": {
+    "frequency_hz": 2435000000.0,
+    "directivity_dbi": 6.810146804899123,
+    "gain_dbi": 6.39392758329051,
+    "realized_gain_dbi": 6.384487514484848,
+    "radiation_efficiency": 0.9086111832516194,
+    "s11_db": -26.63281069498927,
+    "input_r_ohm": 45.66505853115405,
+    "input_x_ohm": -1.0401447484015922,
+    "max_gamma": 1.0041079352217566,
+    "e_width_deg": 89.47211300719599,
+    "h_width_deg": 86.96707220966485,
+    "engine": "openEMS 0.37.0 / CSXCAD 0.7.0",
+    "checks": {
+      "matching": true,
+      "power": false
+    },
+    "matched_band": {
+      "low_hz": 2412334521.624603,
+      "high_hz": 2453206689.185904,
+      "width_hz": 40872167.56130123,
+      "clipped": false
+    },
+    "at_2450_mhz": {
+      "s11_db": -11.424983694086801,
+      "r_ohm": 32.07151452774188,
+      "x_ohm": -13.283062044817775
+    },
+    "grid": [
+      49,
+      47,
+      45
+    ],
+    "steps": 10318,
+    "timestep_s": 1.079869031808911e-12,
+    "criterion": 0.0001,
+    "exact_endcriteria": true,
+    "air_mm": [
+      200.0,
+      200.0,
+      150.0
+    ],
+    "mesh_mm": 4.996540966666666,
+    "kappa_s_m": 0.00046069275570900065
+  },
+  "official_reference": {
+    "original_sha256_lf": "48745681b3b4b09a9a182a2e257f318714fa1210fec0d0350f88ba63dd3686ac",
+    "min_s11_hz": 2435000000.0,
+    "min_s11_db": -27.019873701096863,
+    "peak_dbi": 6.81151000219533,
+    "max_cut_error_db": 0.05336489617082307,
+    "max_complex_s11_error": 0.018464207596592747,
+    "rms_complex_s11_error": 0.009499225694333343
+  },
+  "field": {
+    "epcb2": {
+      "frequency_hz": 2430000000.0,
+      "directivity_dbi": 6.805520753467022,
+      "gain_dbi": 6.591940276081139,
+      "realized_gain_dbi": 6.583800909336333,
+      "radiation_efficiency": 0.9520109688667168,
+      "s11_db": -27.27600598649607,
+      "input_r_ohm": 49.89747856382818,
+      "input_x_ohm": 4.325526892558645,
+      "max_gamma": 0.9998057237297784,
+      "e_width_deg": 89.52552949395329,
+      "h_width_deg": 87.0343088434506,
+      "engine": "openEMS 0.37.0 / CSXCAD 0.7.0",
+      "checks": {
+        "matching": true,
+        "power": true
+      },
+      "matched_band": {
+        "low_hz": 2413136727.8291235,
+        "high_hz": 2451402561.92371,
+        "width_hz": 38265834.09458637,
+        "clipped": false
+      },
+      "at_2450_mhz": {
+        "s11_db": -10.589888860759082,
+        "r_ohm": 30.49128031646107,
+        "x_ohm": -14.237453427024253
+      },
+      "grid": [
+        49,
+        47,
+        45
+      ],
+      "steps": 15862,
+      "timestep_s": 1.079869031808911e-12,
+      "criterion": 1e-06,
+      "exact_endcriteria": true,
+      "air_mm": [
+        200.0,
+        200.0,
+        150.0
+      ],
+      "mesh_mm": 4.996540966666666,
+      "kappa_s_m": 0.00046069275570900065,
+      "board_fingerprint": "aa812b5d125caef3ef0f6f7e6ee6e88a00e831059f870436e5692179d9e992f3"
+    },
+    "PcbDoc": {
+      "frequency_hz": 2430000000.0,
+      "directivity_dbi": 6.805520753467022,
+      "gain_dbi": 6.591940276081139,
+      "realized_gain_dbi": 6.583800909336333,
+      "radiation_efficiency": 0.9520109688667168,
+      "s11_db": -27.27600598649607,
+      "input_r_ohm": 49.89747856382818,
+      "input_x_ohm": 4.325526892558645,
+      "max_gamma": 0.9998057237297784,
+      "e_width_deg": 89.52552949395329,
+      "h_width_deg": 87.0343088434506,
+      "engine": "openEMS 0.37.0 / CSXCAD 0.7.0",
+      "checks": {
+        "matching": true,
+        "power": true
+      },
+      "matched_band": {
+        "low_hz": 2413136727.8291235,
+        "high_hz": 2451402561.92371,
+        "width_hz": 38265834.09458637,
+        "clipped": false
+      },
+      "at_2450_mhz": {
+        "s11_db": -10.589888860759082,
+        "r_ohm": 30.49128031646107,
+        "x_ohm": -14.237453427024253
+      },
+      "grid": [
+        49,
+        47,
+        45
+      ],
+      "steps": 15862,
+      "timestep_s": 1.079869031808911e-12,
+      "criterion": 1e-06,
+      "exact_endcriteria": true,
+      "air_mm": [
+        200.0,
+        200.0,
+        150.0
+      ],
+      "mesh_mm": 4.996540966666666,
+      "kappa_s_m": 0.00046069275570900065,
+      "board_fingerprint": "3503a9f03b5b97181fb5e53b480f427fa15f31ede41ecb94bbcbbf3df5a6e4da"
+    },
+    "PcbDoc-24-4-MUR": {
+      "frequency_hz": 2445000000.0,
+      "directivity_dbi": 6.807535205190326,
+      "gain_dbi": 6.601791455649804,
+      "realized_gain_dbi": 6.601209582242738,
+      "radiation_efficiency": 0.9537303980796435,
+      "s11_db": -38.729848952423765,
+      "input_r_ohm": 50.883058558098874,
+      "input_x_ohm": 0.7640514561165778,
+      "max_gamma": 0.9998067323353019,
+      "e_width_deg": 89.32668801637554,
+      "h_width_deg": 87.06132206841258,
+      "engine": "openEMS 0.37.0 / CSXCAD 0.7.0",
+      "checks": {
+        "matching": true,
+        "power": true
+      },
+      "matched_band": {
+        "low_hz": 2425853199.1698203,
+        "high_hz": 2465465545.063014,
+        "width_hz": 39612345.89319372,
+        "clipped": false
+      },
+      "at_2450_mhz": {
+        "s11_db": -22.74449619807116,
+        "r_ohm": 46.213298530907316,
+        "x_ohm": -5.920600289642637
+      },
+      "grid": [
+        56,
+        55,
+        51
+      ],
+      "steps": 16006,
+      "timestep_s": 1.101016129263184e-12,
+      "criterion": 1e-06,
+      "exact_endcriteria": true,
+      "air_mm": [
+        200.0,
+        200.0,
+        150.0
+      ],
+      "mesh_mm": 4.1637841388888885,
+      "kappa_s_m": 0.00046069275570900065,
+      "board_fingerprint": "3503a9f03b5b97181fb5e53b480f427fa15f31ede41ecb94bbcbbf3df5a6e4da"
+    },
+    "PcbDoc-32-4-MUR": {
+      "frequency_hz": 2450000000.0,
+      "directivity_dbi": 6.784518336719469,
+      "gain_dbi": 6.574966785465966,
+      "realized_gain_dbi": 6.572556671943833,
+      "radiation_efficiency": 0.9528945540157618,
+      "s11_db": -32.55867312034451,
+      "input_r_ohm": 50.72350667968648,
+      "input_x_ohm": 2.2600650099889794,
+      "max_gamma": 0.999920161994831,
+      "e_width_deg": 89.21120316972551,
+      "h_width_deg": 87.6101995942613,
+      "engine": "openEMS 0.37.0 / CSXCAD 0.7.0",
+      "checks": {
+        "matching": true,
+        "power": true
+      },
+      "matched_band": {
+        "low_hz": 2431308732.379088,
+        "high_hz": 2471531757.2226744,
+        "width_hz": 40223024.843586445,
+        "clipped": false
+      },
+      "at_2450_mhz": {
+        "s11_db": -32.55867312034451,
+        "r_ohm": 50.72350667968648,
+        "x_ohm": 2.26006500998898
+      },
+      "grid": [
+        71,
+        71,
+        61
+      ],
+      "steps": 15300,
+      "timestep_s": 1.083055106284913e-12,
+      "criterion": 1e-06,
+      "exact_endcriteria": true,
+      "air_mm": [
+        200.0,
+        200.0,
+        150.0
+      ],
+      "mesh_mm": 3.1228381041666666,
+      "kappa_s_m": 0.00046069275570900065,
+      "board_fingerprint": "3503a9f03b5b97181fb5e53b480f427fa15f31ede41ecb94bbcbbf3df5a6e4da"
+    },
+    "PcbDoc-32-6-MUR": {
+      "frequency_hz": 2455000000.0,
+      "directivity_dbi": 6.7893902257236665,
+      "gain_dbi": 6.5796460161520445,
+      "realized_gain_dbi": 6.572538018704925,
+      "radiation_efficiency": 0.9528522833911401,
+      "s11_db": -27.863923995462866,
+      "input_r_ohm": 47.54949171623594,
+      "input_x_ohm": -3.093926977668721,
+      "max_gamma": 0.9997745241234507,
+      "e_width_deg": 89.17005911385854,
+      "h_width_deg": 87.52794985038219,
+      "engine": "openEMS 0.37.0 / CSXCAD 0.7.0",
+      "checks": {
+        "matching": true,
+        "power": true
+      },
+      "matched_band": {
+        "low_hz": 2432373847.012951,
+        "high_hz": 2472708722.2856097,
+        "width_hz": 40334875.272658825,
+        "clipped": false
+      },
+      "at_2450_mhz": {
+        "s11_db": -27.55315883331647,
+        "r_ohm": 51.4425363650421,
+        "x_ohm": 4.003017932198043
+      },
+      "grid": [
+        71,
+        71,
+        65
+      ],
+      "steps": 22116,
+      "timestep_s": 7.306423709912139e-13,
+      "criterion": 1e-06,
+      "exact_endcriteria": true,
+      "air_mm": [
+        200.0,
+        200.0,
+        150.0
+      ],
+      "mesh_mm": 3.1228381041666666,
+      "kappa_s_m": 0.00046069275570900065,
+      "board_fingerprint": "3503a9f03b5b97181fb5e53b480f427fa15f31ede41ecb94bbcbbf3df5a6e4da"
+    },
+    "PcbDoc-24-4-PML_8": {
+      "frequency_hz": 2445000000.0,
+      "directivity_dbi": 6.846900569937669,
+      "gain_dbi": 6.6228242411297185,
+      "realized_gain_dbi": 6.62140626546751,
+      "radiation_efficiency": 0.9497129656708145,
+      "s11_db": -34.86186431368742,
+      "input_r_ohm": 51.55755349236298,
+      "input_x_ohm": -0.9702035670054313,
+      "max_gamma": 0.9998834645269052,
+      "e_width_deg": 89.36699553142438,
+      "h_width_deg": 86.81916503306195,
+      "engine": "openEMS 0.37.0 / CSXCAD 0.7.0",
+      "checks": {
+        "matching": true,
+        "power": true
+      },
+      "matched_band": {
+        "low_hz": 2425488599.3137016,
+        "high_hz": 2464431040.785836,
+        "width_hz": 38942441.47213459,
+        "clipped": false
+      },
+      "at_2450_mhz": {
+        "s11_db": -21.17190193866001,
+        "r_ohm": 46.31905967316349,
+        "x_ohm": -7.597643129903349
+      },
+      "grid": [
+        56,
+        55,
+        52
+      ],
+      "steps": 15100,
+      "timestep_s": 1.101016129263184e-12,
+      "criterion": 1e-06,
+      "exact_endcriteria": true,
+      "air_mm": [
+        200.0,
+        200.0,
+        154.12919380555556
+      ],
+      "mesh_mm": 4.1637841388888885,
+      "kappa_s_m": 0.00046069275570900065,
+      "board_fingerprint": "3503a9f03b5b97181fb5e53b480f427fa15f31ede41ecb94bbcbbf3df5a6e4da"
+    }
+  },
+  "field_board_max_s11_difference": 0.0,
+  "board_comparison": {
+    "primary_platform": "Windows-10-10.0.26300-SP0",
+    "peer_platform": "Linux-6.1.0-59-amd64-x86_64-with-glibc2.36",
+    "board_fingerprint": "aa812b5d125caef3ef0f6f7e6ee6e88a00e831059f870436e5692179d9e992f3",
+    "field": {
+      "frequency_hz": 2430000000.0,
+      "directivity_dbi": 6.8055192350124125,
+      "gain_dbi": 6.5919387590516045,
+      "realized_gain_dbi": 6.5837993923067994,
+      "radiation_efficiency": 0.9520109691791052,
+      "s11_db": -27.276005986496067,
+      "input_r_ohm": 49.89747856382818,
+      "input_x_ohm": 4.3255268925586465,
+      "max_gamma": 0.9998057237297784,
+      "e_width_deg": 89.52555828419004,
+      "h_width_deg": 87.03433599447303,
+      "engine": "openEMS 0.37.0 / CSXCAD 0.7.0",
+      "checks": {
+        "matching": true,
+        "power": true
+      },
+      "matched_band": {
+        "low_hz": 2413136727.8291235,
+        "high_hz": 2451402561.92371,
+        "width_hz": 38265834.09458637,
+        "clipped": false
+      },
+      "at_2450_mhz": {
+        "s11_db": -10.589888860759082,
+        "r_ohm": 30.49128031646107,
+        "x_ohm": -14.237453427024253
+      },
+      "grid": [
+        49,
+        47,
+        45
+      ],
+      "steps": 15862,
+      "timestep_s": 1.079869031808911e-12,
+      "criterion": 1e-06,
+      "exact_endcriteria": true,
+      "air_mm": [
+        200.0,
+        200.0,
+        150.0
+      ],
+      "mesh_mm": 4.996540966666666,
+      "kappa_s_m": 0.00046069275570900065,
+      "board_fingerprint": "aa812b5d125caef3ef0f6f7e6ee6e88a00e831059f870436e5692179d9e992f3"
+    },
+    "frequency_shift_hz": 0.0,
+    "directivity_change_db": -1.518454609161779e-06,
+    "max_cut_error_db": 1.3507766826847956e-05,
+    "max_complex_s11_error": 3.376611507232129e-16,
+    "rms_complex_s11_error": 7.739720266275699e-17
+  },
+  "sensitivity": {
+    "PcbDoc to PcbDoc-24-4-MUR": {
+      "min_s11_shift_hz": 15000000.0,
+      "directivity_change_db": 0.002014451723304056,
+      "s11_change_db_at_2450_mhz": -12.154607337312079
+    },
+    "PcbDoc-24-4-MUR to PcbDoc-32-4-MUR": {
+      "min_s11_shift_hz": 5000000.0,
+      "directivity_change_db": -0.023016868470857155,
+      "s11_change_db_at_2450_mhz": -9.814176922273347
+    },
+    "PcbDoc-32-4-MUR to PcbDoc-32-6-MUR": {
+      "min_s11_shift_hz": 5000000.0,
+      "directivity_change_db": 0.004871889004197882,
+      "s11_change_db_at_2450_mhz": 5.0055142870280385
+    },
+    "PcbDoc-24-4-MUR to PcbDoc-24-4-PML_8": {
+      "min_s11_shift_hz": 0.0,
+      "directivity_change_db": 0.039365364747343534,
+      "s11_change_db_at_2450_mhz": 1.5725942594111508
+    }
+  }
+}

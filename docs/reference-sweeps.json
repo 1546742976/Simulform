@@ -1,0 +1,2520 @@
+{
+  "version": "0.4.0",
+  "registered": 42,
+  "labs": {
+    "step": {
+      "title": "RC 充电",
+      "parameter": "R1",
+      "unit": "Ω",
+      "suggestion": "500, 1k, 1.5k",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(OUT)",
+        "unit": "V",
+        "axis": "time",
+        "points": 7606,
+        "floor": 0.0003299849882142004,
+        "max_abs_delta": 1.270171713824092,
+        "pair_max_abs_delta": {
+          "1-2": 0.8250011612032353,
+          "1-3": 1.270171713824092,
+          "2-3": 0.4888891095633492
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 500.0,
+          "label": "500 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "3.042108 V"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1000.0,
+          "label": "1 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "2.765891 V"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1500.0,
+          "label": "1.5 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "2.49369 V"
+          }
+        }
+      ]
+    },
+    "lowpass": {
+      "title": "低通扫频",
+      "parameter": "R1",
+      "unit": "Ω",
+      "suggestion": "500, 1k, 1.5k",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(OUT) 幅值",
+        "unit": "dB",
+        "axis": "frequency",
+        "points": 481,
+        "floor": 0.007948542259716865,
+        "max_abs_delta": 9.542424703253445,
+        "pair_max_abs_delta": {
+          "1-2": 6.020599583255418,
+          "1-3": 9.542424703253445,
+          "2-3": 3.5218251199980273
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 500.0,
+          "label": "500 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · −3 dB 频率": "318.29 Hz"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1000.0,
+          "label": "1 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · −3 dB 频率": "159.153 Hz"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1500.0,
+          "label": "1.5 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · −3 dB 频率": "106.1102 Hz"
+          }
+        }
+      ]
+    },
+    "divider": {
+      "title": "直流分压",
+      "parameter": "R1",
+      "unit": "Ω",
+      "suggestion": "500, 1k, 1.5k",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(OUT)",
+        "unit": "V",
+        "axis": "point",
+        "points": 1,
+        "floor": 0.0003333333333333334,
+        "max_abs_delta": 1.3333333333333335,
+        "pair_max_abs_delta": {
+          "1-2": 0.8333333333333335,
+          "1-3": 1.3333333333333335,
+          "2-3": 0.5
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 500.0,
+          "label": "500 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 工作点": "3.333333 V"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1000.0,
+          "label": "1 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 工作点": "2.5 V"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1500.0,
+          "label": "1.5 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 工作点": "2 V"
+          }
+        }
+      ]
+    },
+    "discharge": {
+      "title": "RC 放电",
+      "parameter": "R1",
+      "unit": "Ω",
+      "suggestion": "500, 1k, 1.5k",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(OUT)",
+        "unit": "V",
+        "axis": "time",
+        "points": 2527,
+        "floor": 0.00033000000000000005,
+        "max_abs_delta": 1.2701717344085015,
+        "pair_max_abs_delta": {
+          "1-2": 0.825000540713385,
+          "1-3": 1.2701717344085015,
+          "2-3": 0.4888891071473318
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 500.0,
+          "label": "500 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "739.378 mV"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1000.0,
+          "label": "1 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "1.044572 V"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1500.0,
+          "label": "1.5 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "1.278123 V"
+          }
+        }
+      ]
+    },
+    "sine": {
+      "title": "正弦",
+      "parameter": "R1",
+      "unit": "Ω",
+      "suggestion": "500, 1k, 1.5k",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "I(R1)",
+        "unit": "A",
+        "axis": "time",
+        "points": 4008,
+        "floor": 1.9999969048928594e-07,
+        "max_abs_delta": 0.001333331269928573,
+        "pair_max_abs_delta": {
+          "1-2": 0.0009999984524464297,
+          "1-3": 0.001333331269928573,
+          "2-3": 0.0003333328174821434
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 500.0,
+          "label": "500 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "1.414209 mA"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1000.0,
+          "label": "1 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "707.1045 µA"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1500.0,
+          "label": "1.5 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "471.403 µA"
+          }
+        }
+      ]
+    },
+    "square": {
+      "title": "方波",
+      "parameter": "R1",
+      "unit": "Ω",
+      "suggestion": "500, 1k, 1.5k",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "I(R1)",
+        "unit": "A",
+        "axis": "time",
+        "points": 4093,
+        "floor": 6.600000000000001e-07,
+        "max_abs_delta": 0.004400000000000001,
+        "pair_max_abs_delta": {
+          "1-2": 0.0033000000000000004,
+          "1-3": 0.004400000000000001,
+          "2-3": 0.0011000000000000003
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 500.0,
+          "label": "500 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "3.79122 mA"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1000.0,
+          "label": "1 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "1.89561 mA"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1500.0,
+          "label": "1.5 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "1.26374 mA"
+          }
+        }
+      ]
+    },
+    "triangle": {
+      "title": "三角波",
+      "parameter": "R1",
+      "unit": "Ω",
+      "suggestion": "500, 1k, 1.5k",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "I(R1)",
+        "unit": "A",
+        "axis": "time",
+        "points": 4029,
+        "floor": 2.0000000000000002e-07,
+        "max_abs_delta": 0.0013333333333333335,
+        "pair_max_abs_delta": {
+          "1-2": 0.001,
+          "1-3": 0.0013333333333333335,
+          "2-3": 0.0003333333333333334
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 500.0,
+          "label": "500 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "1.154701 mA"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1000.0,
+          "label": "1 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "577.3503 µA"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1500.0,
+          "label": "1.5 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "384.9002 µA"
+          }
+        }
+      ]
+    },
+    "pulse": {
+      "title": "单脉冲",
+      "parameter": "R1",
+      "unit": "Ω",
+      "suggestion": "500, 1k, 1.5k",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "I(R1)",
+        "unit": "A",
+        "axis": "time",
+        "points": 4030,
+        "floor": 6.600000000000001e-07,
+        "max_abs_delta": 0.004400000000000001,
+        "pair_max_abs_delta": {
+          "1-2": 0.0033000000000000004,
+          "1-3": 0.004400000000000001,
+          "2-3": 0.0011000000000000003
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 500.0,
+          "label": "500 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "2.333608 mA"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1000.0,
+          "label": "1 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "1.166804 mA"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1500.0,
+          "label": "1.5 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "777.8693 µA"
+          }
+        }
+      ]
+    },
+    "pwl": {
+      "title": "任意采样",
+      "parameter": "R1",
+      "unit": "Ω",
+      "suggestion": "500, 1k, 1.5k",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "I(R1)",
+        "unit": "A",
+        "axis": "time",
+        "points": 4023,
+        "floor": 6e-07,
+        "max_abs_delta": 0.004,
+        "pair_max_abs_delta": {
+          "1-2": 0.0029999999999999996,
+          "1-3": 0.004,
+          "2-3": 0.001
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 500.0,
+          "label": "500 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "2.885019 mA"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1000.0,
+          "label": "1 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "1.442509 mA"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1500.0,
+          "label": "1.5 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "961.6729 µA"
+          }
+        }
+      ]
+    },
+    "dc": {
+      "title": "直流源",
+      "parameter": "R1",
+      "unit": "Ω",
+      "suggestion": "500, 1k, 1.5k",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "I(R1)",
+        "unit": "A",
+        "axis": "time",
+        "points": 4008,
+        "floor": 6.600000000000001e-07,
+        "max_abs_delta": 0.004400000000000001,
+        "pair_max_abs_delta": {
+          "1-2": 0.0033000000000000004,
+          "1-3": 0.004400000000000001,
+          "2-3": 0.0011000000000000003
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 500.0,
+          "label": "500 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "6.6 mA"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1000.0,
+          "label": "1 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "3.3 mA"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1500.0,
+          "label": "1.5 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "I(R1) · 有效值": "2.2 mA"
+          }
+        }
+      ]
+    },
+    "rlc": {
+      "title": "RLC 振铃",
+      "parameter": "R1",
+      "unit": "Ω",
+      "suggestion": "2.35, 4.7, 7.05",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(OUT)",
+        "unit": "V",
+        "axis": "time",
+        "points": 5998,
+        "floor": 0.0006236142934894007,
+        "max_abs_delta": 1.2767069744983783,
+        "pair_max_abs_delta": {
+          "1-2": 0.8285966159949814,
+          "1-3": 1.2767069744983783,
+          "2-3": 0.49052342725284603
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 2.35,
+          "label": "2.35 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "3.388471 V"
+          }
+        },
+        {
+          "index": 2,
+          "value": 4.7,
+          "label": "4.7 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "3.299485 V"
+          }
+        },
+        {
+          "index": 3,
+          "value": 7.05,
+          "label": "7.05 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "3.26711 V"
+          }
+        }
+      ]
+    },
+    "diode": {
+      "title": "二极管钳位",
+      "parameter": "R1",
+      "unit": "Ω",
+      "suggestion": "500, 1k, 1.5k",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(OUT)",
+        "unit": "V",
+        "axis": "time",
+        "points": 7742,
+        "floor": 0.000299999897469854,
+        "max_abs_delta": 0.05280739704801274,
+        "pair_max_abs_delta": {
+          "1-2": 0.03366378219232102,
+          "1-3": 0.05280739704801274,
+          "2-3": 0.019144674501937242
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 500.0,
+          "label": "500 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "1.564249 V"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1000.0,
+          "label": "1 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "1.558409 V"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1500.0,
+          "label": "1.5 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "1.555161 V"
+          }
+        }
+      ]
+    },
+    "opamp": {
+      "title": "运放与传感器",
+      "parameter": "R1",
+      "unit": "Ω",
+      "suggestion": "500, 1k, 1.5k",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(OUT)",
+        "unit": "V",
+        "axis": "time",
+        "points": 2508,
+        "floor": 0.0002945648017661964,
+        "max_abs_delta": 0.530450271858629,
+        "pair_max_abs_delta": {
+          "1-2": 0.3054527201563435,
+          "1-3": 0.530450271858629,
+          "2-3": 0.2371821103120917
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 500.0,
+          "label": "500 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "1.976889 V"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1000.0,
+          "label": "1 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "1.948816 V"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1500.0,
+          "label": "1.5 kΩ",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(OUT) · 有效值": "1.921252 V"
+          }
+        }
+      ]
+    },
+    "mos": {
+      "title": "MOS 管开关",
+      "parameter": "RL",
+      "unit": "Ω",
+      "suggestion": "5, 10, 15",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(D)",
+        "unit": "V",
+        "axis": "time",
+        "points": 5076,
+        "floor": 0.0011999999999939965,
+        "max_abs_delta": 6.49615314866131,
+        "pair_max_abs_delta": {
+          "1-2": 5.231424465776632,
+          "1-3": 6.49615314866131,
+          "2-3": 3.147775310707826
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 5.0,
+          "label": "5 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(D) · 有效值": "9.673978 V"
+          }
+        },
+        {
+          "index": 2,
+          "value": 10.0,
+          "label": "10 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(D) · 有效值": "9.673285 V"
+          }
+        },
+        {
+          "index": 3,
+          "value": 15.0,
+          "label": "15 Ω",
+          "status": "已计算",
+          "checks": {},
+          "readings": {
+            "V(D) · 有效值": "9.672999 V"
+          }
+        }
+      ]
+    },
+    "pwm": {
+      "title": "PWM · 同步半桥",
+      "parameter": "duty",
+      "unit": "%",
+      "suggestion": "25, 50, 75",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(A)",
+        "unit": "V",
+        "axis": "time",
+        "points": 41062,
+        "floor": 0.0011999949526249462,
+        "max_abs_delta": 12.56350007779794,
+        "pair_max_abs_delta": {
+          "1-2": 12.56350007779794,
+          "1-3": 12.538030026915562,
+          "2-3": 12.546382861607063
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 25.0,
+          "label": "25 %",
+          "status": "检查通过",
+          "checks": {
+            "nonoverlap": true,
+            "bus_peak": true
+          },
+          "readings": {
+            "母线电流峰值 / 限值": "1.7108 A / 12 A"
+          }
+        },
+        {
+          "index": 2,
+          "value": 50.0,
+          "label": "50 %",
+          "status": "检查通过",
+          "checks": {
+            "nonoverlap": true,
+            "bus_peak": true
+          },
+          "readings": {
+            "母线电流峰值 / 限值": "3.2435 A / 12 A"
+          }
+        },
+        {
+          "index": 3,
+          "value": 75.0,
+          "label": "75 %",
+          "status": "检查通过",
+          "checks": {
+            "nonoverlap": true,
+            "bus_peak": true
+          },
+          "readings": {
+            "母线电流峰值 / 限值": "4.572 A / 12 A"
+          }
+        }
+      ]
+    },
+    "threephase": {
+      "title": "三相 SPWM · 星形绕组",
+      "parameter": "dead",
+      "unit": "s",
+      "suggestion": "250n, 500n, 750n",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "I(LA)",
+        "unit": "A",
+        "axis": "time",
+        "points": 153682,
+        "floor": 0.00020020964119467564,
+        "max_abs_delta": 0.08702758598633542,
+        "pair_max_abs_delta": {
+          "1-2": 0.04356687098084566,
+          "1-3": 0.08702758598633542,
+          "2-3": 0.043566696629084634
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 2.5000000000000004e-07,
+          "label": "250 ns",
+          "status": "检查通过",
+          "checks": {
+            "nonoverlap": true,
+            "bus_peak": true
+          },
+          "readings": {
+            "实际空档 / 重叠": "90 ns / 0 s"
+          }
+        },
+        {
+          "index": 2,
+          "value": 5.000000000000001e-07,
+          "label": "500 ns",
+          "status": "检查通过",
+          "checks": {
+            "nonoverlap": true,
+            "bus_peak": true
+          },
+          "readings": {
+            "实际空档 / 重叠": "340 ns / 0 s"
+          }
+        },
+        {
+          "index": 3,
+          "value": 7.5e-07,
+          "label": "750 ns",
+          "status": "检查通过",
+          "checks": {
+            "nonoverlap": true,
+            "bus_peak": true
+          },
+          "readings": {
+            "实际空档 / 重叠": "590 ns / 0 s"
+          }
+        }
+      ]
+    },
+    "adc": {
+      "title": "传感器 · 运放与 ADC",
+      "parameter": "rs",
+      "unit": "Ω",
+      "suggestion": "500, 1k, 1.5k",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(HOLD)",
+        "unit": "V",
+        "axis": "time",
+        "points": 54788,
+        "floor": 0.0002848215636540089,
+        "max_abs_delta": 0.007541871581048465,
+        "pair_max_abs_delta": {
+          "1-2": 0.0037713401939425406,
+          "1-3": 0.007541871581048465,
+          "2-3": 0.0037705688065330367
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 500.0,
+          "label": "500 Ω",
+          "status": "检查通过",
+          "checks": {
+            "settled": true,
+            "range": true,
+            "nyquist": true
+          },
+          "readings": {
+            "峰值建立误差": "63.786 µV   /   0.079 LSB"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1000.0,
+          "label": "1 kΩ",
+          "status": "检查通过",
+          "checks": {
+            "settled": true,
+            "range": true,
+            "nyquist": true
+          },
+          "readings": {
+            "峰值建立误差": "63.785 µV   /   0.079 LSB"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1500.0,
+          "label": "1.5 kΩ",
+          "status": "检查通过",
+          "checks": {
+            "settled": true,
+            "range": true,
+            "nyquist": true
+          },
+          "readings": {
+            "峰值建立误差": "63.782 µV   /   0.079 LSB"
+          }
+        }
+      ]
+    },
+    "uart": {
+      "title": "UART · 串口",
+      "parameter": "rate",
+      "unit": "Bd",
+      "suggestion": "57600, 115200, 172800",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(RX)",
+        "unit": "V",
+        "axis": "time",
+        "points": 11640,
+        "floor": 0.00033000002138368497,
+        "max_abs_delta": 3.3000002138368494,
+        "pair_max_abs_delta": {
+          "1-2": 3.300000211196421,
+          "1-3": 3.3000002132818267,
+          "2-3": 3.3000002138368494
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 57600.0,
+          "label": "57600 Bd",
+          "status": "有未通过项",
+          "checks": {
+            "data": false,
+            "electrical": true,
+            "framing": false
+          },
+          "readings": {
+            "解码结果": "66 1E"
+          }
+        },
+        {
+          "index": 2,
+          "value": 115200.0,
+          "label": "115200 Bd",
+          "status": "检查通过",
+          "checks": {
+            "data": true,
+            "electrical": true,
+            "framing": true
+          },
+          "readings": {
+            "解码结果": "A5 3C"
+          }
+        },
+        {
+          "index": 3,
+          "value": 172800.0,
+          "label": "172800 Bd",
+          "status": "有未通过项",
+          "checks": {
+            "data": false,
+            "electrical": false,
+            "framing": false
+          },
+          "readings": {
+            "解码结果": "3A"
+          }
+        }
+      ]
+    },
+    "spi": {
+      "title": "SPI · 时钟与数据",
+      "parameter": "rate",
+      "unit": "Hz",
+      "suggestion": "2.5meg, 5meg, 7.5meg",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(SCK)",
+        "unit": "V",
+        "axis": "time",
+        "points": 13780,
+        "floor": 0.0003300000000000001,
+        "max_abs_delta": 3.2999999999999976,
+        "pair_max_abs_delta": {
+          "1-2": 3.2999999999999887,
+          "1-3": 3.2999999999999976,
+          "2-3": 3.2999999999999887
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 2500000.0,
+          "label": "2.5 MHz",
+          "status": "检查通过",
+          "checks": {
+            "data": true,
+            "electrical": true,
+            "clock_levels": true,
+            "chip_select": true,
+            "modes": true
+          },
+          "readings": {
+            "最弱高电平 / 最高低电平": "3.3 V / 0 V"
+          }
+        },
+        {
+          "index": 2,
+          "value": 5000000.0,
+          "label": "5 MHz",
+          "status": "检查通过",
+          "checks": {
+            "data": true,
+            "electrical": true,
+            "clock_levels": true,
+            "chip_select": true,
+            "modes": true
+          },
+          "readings": {
+            "最弱高电平 / 最高低电平": "3.3 V / 15.332 fV"
+          }
+        },
+        {
+          "index": 3,
+          "value": 7500000.0,
+          "label": "7.5 MHz",
+          "status": "检查通过",
+          "checks": {
+            "data": true,
+            "electrical": true,
+            "clock_levels": true,
+            "chip_select": true,
+            "modes": true
+          },
+          "readings": {
+            "最弱高电平 / 最高低电平": "3.3 V / 1.0177 nV"
+          }
+        }
+      ]
+    },
+    "i2c": {
+      "title": "I²C · 开漏与上拉",
+      "parameter": "pullup",
+      "unit": "Ω",
+      "suggestion": "1k, 2.2k, 4.7k",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(SDA)",
+        "unit": "V",
+        "axis": "time",
+        "points": 40279,
+        "floor": 0.00032999999967000057,
+        "max_abs_delta": 1.7099352361691607,
+        "pair_max_abs_delta": {
+          "1-2": 0.933090251569358,
+          "1-3": 1.7099352361691607,
+          "2-3": 0.9000943668832462
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 1000.0,
+          "label": "1 kΩ",
+          "status": "有未通过项",
+          "checks": {
+            "data": true,
+            "rise": true,
+            "timing": true,
+            "sink": false,
+            "electrical": false
+          },
+          "readings": {
+            "30% → 70% 上升": "84.72 ns  /  300 ns    通过"
+          }
+        },
+        {
+          "index": 2,
+          "value": 2200.0,
+          "label": "2.2 kΩ",
+          "status": "检查通过",
+          "checks": {
+            "data": true,
+            "rise": true,
+            "timing": true,
+            "sink": true,
+            "electrical": true
+          },
+          "readings": {
+            "30% → 70% 上升": "186.38 ns  /  300 ns    通过"
+          }
+        },
+        {
+          "index": 3,
+          "value": 4700.0,
+          "label": "4.7 kΩ",
+          "status": "有未通过项",
+          "checks": {
+            "data": true,
+            "rise": false,
+            "timing": false,
+            "sink": true,
+            "electrical": false
+          },
+          "readings": {
+            "30% → 70% 上升": "398.2 ns  /  300 ns    未通过"
+          }
+        }
+      ]
+    },
+    "rs485": {
+      "title": "RS-485 · 双端终端",
+      "parameter": "rate",
+      "unit": "Bd",
+      "suggestion": "250000, 500000, 750000",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(NEAR)",
+        "unit": "V",
+        "axis": "time",
+        "points": 11400,
+        "floor": 0.0001725333499812871,
+        "max_abs_delta": 3.449823674824951,
+        "pair_max_abs_delta": {
+          "1-2": 3.4490863940977365,
+          "1-3": 3.449332331925125,
+          "2-3": 3.449823674824951
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 250000.0,
+          "label": "250000 Bd",
+          "status": "有未通过项",
+          "checks": {
+            "data": false,
+            "electrical": true,
+            "framing": false
+          },
+          "readings": {
+            "解码结果": "66 1E"
+          }
+        },
+        {
+          "index": 2,
+          "value": 500000.0,
+          "label": "500000 Bd",
+          "status": "检查通过",
+          "checks": {
+            "data": true,
+            "electrical": true,
+            "framing": true
+          },
+          "readings": {
+            "解码结果": "A5 3C"
+          }
+        },
+        {
+          "index": 3,
+          "value": 750000.0,
+          "label": "750000 Bd",
+          "status": "有未通过项",
+          "checks": {
+            "data": false,
+            "electrical": false,
+            "framing": false
+          },
+          "readings": {
+            "解码结果": "3A"
+          }
+        }
+      ]
+    },
+    "can": {
+      "title": "CAN · 经典标准帧",
+      "parameter": "rate",
+      "unit": "Bd",
+      "suggestion": "250000, 500000, 750000",
+      "engine": "ngspice-47",
+      "change": {
+        "trace": "V(NEAR)",
+        "unit": "V",
+        "axis": "time",
+        "points": 69787,
+        "floor": 0.0002298010936053979,
+        "max_abs_delta": 2.1196018814603006,
+        "pair_max_abs_delta": {
+          "1-2": 2.0984899565921125,
+          "1-3": 2.1196018814603006,
+          "2-3": 2.119601655490104
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 250000.0,
+          "label": "250000 Bd",
+          "status": "有未通过项",
+          "checks": {
+            "data": false,
+            "electrical": true,
+            "ack": false,
+            "crc": false
+          },
+          "readings": {
+            "远端 ACK 槽 / 发送端回读": "1.9862 V / 1.9862 V"
+          }
+        },
+        {
+          "index": 2,
+          "value": 500000.0,
+          "label": "500000 Bd",
+          "status": "检查通过",
+          "checks": {
+            "data": true,
+            "electrical": true,
+            "ack": true,
+            "crc": true
+          },
+          "readings": {
+            "远端 ACK 槽 / 发送端回读": "2.0028 V / 1.9862 V"
+          }
+        },
+        {
+          "index": 3,
+          "value": 750000.0,
+          "label": "750000 Bd",
+          "status": "有未通过项",
+          "checks": {
+            "data": false,
+            "electrical": false,
+            "ack": false,
+            "crc": false
+          },
+          "readings": {
+            "远端 ACK 槽 / 发送端回读": "— / 1.9862 V"
+          }
+        }
+      ]
+    },
+    "stm32f407": {
+      "title": "STM32F407 · Discovery",
+      "parameter": "c",
+      "unit": "F",
+      "suggestion": "50n, 100n, 150n",
+      "engine": "Simulform · Thumb",
+      "change": {
+        "trace": "V(OUT)",
+        "unit": "V",
+        "axis": "time",
+        "points": 1190,
+        "floor": 0.00033,
+        "max_abs_delta": 3.3,
+        "pair_max_abs_delta": {
+          "1-2": 3.3,
+          "1-3": 3.3,
+          "2-3": 3.3
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 5.0000000000000004e-08,
+          "label": "50 nF",
+          "status": "检查通过",
+          "checks": {
+            "started": true,
+            "feedback": true,
+            "sampling": true
+          },
+          "readings": {
+            "上升至高门限": "34.657 µs    理论 34.657 µs"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1.0000000000000001e-07,
+          "label": "100 nF",
+          "status": "检查通过",
+          "checks": {
+            "started": true,
+            "feedback": true,
+            "sampling": true
+          },
+          "readings": {
+            "上升至高门限": "69.315 µs    理论 69.315 µs"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1.5000000000000002e-07,
+          "label": "150 nF",
+          "status": "检查通过",
+          "checks": {
+            "started": true,
+            "feedback": true,
+            "sampling": true
+          },
+          "readings": {
+            "上升至高门限": "103.97 µs    理论 103.97 µs"
+          }
+        }
+      ]
+    },
+    "fe310": {
+      "title": "FE310 · HiFive1",
+      "parameter": "c",
+      "unit": "F",
+      "suggestion": "50n, 100n, 150n",
+      "engine": "Simulform · RV32",
+      "change": {
+        "trace": "V(OUT)",
+        "unit": "V",
+        "axis": "time",
+        "points": 1190,
+        "floor": 0.00033,
+        "max_abs_delta": 3.3,
+        "pair_max_abs_delta": {
+          "1-2": 3.3,
+          "1-3": 3.3,
+          "2-3": 3.3
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 5.0000000000000004e-08,
+          "label": "50 nF",
+          "status": "检查通过",
+          "checks": {
+            "started": true,
+            "feedback": true,
+            "sampling": true
+          },
+          "readings": {
+            "上升至高门限": "34.657 µs    理论 34.657 µs"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1.0000000000000001e-07,
+          "label": "100 nF",
+          "status": "检查通过",
+          "checks": {
+            "started": true,
+            "feedback": true,
+            "sampling": true
+          },
+          "readings": {
+            "上升至高门限": "69.315 µs    理论 69.315 µs"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1.5000000000000002e-07,
+          "label": "150 nF",
+          "status": "检查通过",
+          "checks": {
+            "started": true,
+            "feedback": true,
+            "sampling": true
+          },
+          "readings": {
+            "上升至高门限": "103.97 µs    理论 103.97 µs"
+          }
+        }
+      ]
+    },
+    "esp32c3": {
+      "title": "ESP32-C3 · RISC-V",
+      "parameter": "c",
+      "unit": "F",
+      "suggestion": "50n, 100n, 150n",
+      "engine": "Simulform · RV32",
+      "change": {
+        "trace": "V(OUT)",
+        "unit": "V",
+        "axis": "time",
+        "points": 1158,
+        "floor": 0.00033,
+        "max_abs_delta": 3.3,
+        "pair_max_abs_delta": {
+          "1-2": 3.3,
+          "1-3": 3.3,
+          "2-3": 3.3
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 5.0000000000000004e-08,
+          "label": "50 nF",
+          "status": "检查通过",
+          "checks": {
+            "started": true,
+            "feedback": true,
+            "sampling": true
+          },
+          "readings": {
+            "上升至高门限": "34.657 µs    理论 34.657 µs"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1.0000000000000001e-07,
+          "label": "100 nF",
+          "status": "检查通过",
+          "checks": {
+            "started": true,
+            "feedback": true,
+            "sampling": true
+          },
+          "readings": {
+            "上升至高门限": "69.315 µs    理论 69.315 µs"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1.5000000000000002e-07,
+          "label": "150 nF",
+          "status": "检查通过",
+          "checks": {
+            "started": true,
+            "feedback": true,
+            "sampling": true
+          },
+          "readings": {
+            "上升至高门限": "103.97 µs    理论 103.97 µs"
+          }
+        }
+      ]
+    },
+    "esp32": {
+      "title": "ESP32 · Xtensa LX6",
+      "parameter": "c",
+      "unit": "F",
+      "suggestion": "50n, 100n, 150n",
+      "engine": "Simulform · Xtensa",
+      "change": {
+        "trace": "V(OUT)",
+        "unit": "V",
+        "axis": "time",
+        "points": 1123,
+        "floor": 0.00033,
+        "max_abs_delta": 3.3,
+        "pair_max_abs_delta": {
+          "1-2": 3.3,
+          "1-3": 3.3,
+          "2-3": 3.3
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 5.0000000000000004e-08,
+          "label": "50 nF",
+          "status": "检查通过",
+          "checks": {
+            "started": true,
+            "feedback": true,
+            "sampling": true
+          },
+          "readings": {
+            "上升至高门限": "34.657 µs    理论 34.657 µs"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1.0000000000000001e-07,
+          "label": "100 nF",
+          "status": "检查通过",
+          "checks": {
+            "started": true,
+            "feedback": true,
+            "sampling": true
+          },
+          "readings": {
+            "上升至高门限": "69.315 µs    理论 69.315 µs"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1.5000000000000002e-07,
+          "label": "150 nF",
+          "status": "检查通过",
+          "checks": {
+            "started": true,
+            "feedback": true,
+            "sampling": true
+          },
+          "readings": {
+            "上升至高门限": "103.97 µs    理论 103.97 µs"
+          }
+        }
+      ]
+    },
+    "pair": {
+      "title": "双芯片 · 交叉反馈",
+      "parameter": "c_ab",
+      "unit": "F",
+      "suggestion": "50n, 100n, 150n",
+      "engine": "Simulform · 双芯片同步",
+      "change": {
+        "trace": "V(C_AB)",
+        "unit": "V",
+        "axis": "time",
+        "points": 1252,
+        "floor": 0.00023603779241489114,
+        "max_abs_delta": 1.2313822451935068,
+        "pair_max_abs_delta": {
+          "1-2": 1.0472007377503671,
+          "1-3": 1.2313822451935068,
+          "2-3": 0.6896684729052835
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 5.0000000000000004e-08,
+          "label": "50 nF",
+          "status": "检查通过",
+          "checks": {
+            "ab": true,
+            "sampling_ab": true,
+            "ba": true,
+            "sampling_ba": true
+          },
+          "readings": {
+            "A → B · 充至高门限": "34.657 µs"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1.0000000000000001e-07,
+          "label": "100 nF",
+          "status": "检查通过",
+          "checks": {
+            "ab": true,
+            "sampling_ab": true,
+            "ba": true,
+            "sampling_ba": true
+          },
+          "readings": {
+            "A → B · 充至高门限": "69.315 µs"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1.5000000000000002e-07,
+          "label": "150 nF",
+          "status": "检查通过",
+          "checks": {
+            "ab": true,
+            "sampling_ab": true,
+            "ba": true,
+            "sampling_ba": true
+          },
+          "readings": {
+            "A → B · 充至高门限": "103.97 µs"
+          }
+        }
+      ]
+    },
+    "tdr": {
+      "title": "TDR · 阶跃反射",
+      "parameter": "length_mm",
+      "unit": "mm",
+      "suggestion": "75, 150, 225",
+      "engine": "Simulform · 行波反射",
+      "change": {
+        "trace": "V(BACK)",
+        "unit": "V",
+        "axis": "time",
+        "points": 4447,
+        "floor": 5e-05,
+        "max_abs_delta": 0.5,
+        "pair_max_abs_delta": {
+          "1-2": 0.5,
+          "1-3": 0.5,
+          "2-3": 0.5
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 75.0,
+          "label": "75 mm",
+          "status": "检查通过",
+          "checks": {
+            "edge_resolved": true
+          },
+          "readings": {
+            "单程 / 往返": "500.35 ps  /  1.0007 ns"
+          }
+        },
+        {
+          "index": 2,
+          "value": 150.0,
+          "label": "150 mm",
+          "status": "检查通过",
+          "checks": {
+            "edge_resolved": true
+          },
+          "readings": {
+            "单程 / 往返": "1.0007 ns  /  2.0014 ns"
+          }
+        },
+        {
+          "index": 3,
+          "value": 225.0,
+          "label": "225 mm",
+          "status": "检查通过",
+          "checks": {
+            "edge_resolved": true
+          },
+          "readings": {
+            "单程 / 往返": "1.501 ns  /  3.0021 ns"
+          }
+        }
+      ]
+    },
+    "xtalk": {
+      "title": "耦合线 · 串扰",
+      "parameter": "length_mm",
+      "unit": "mm",
+      "suggestion": "30, 60, 90",
+      "engine": "Simulform · 耦合线",
+      "change": {
+        "trace": "V(FEXT)",
+        "unit": "V",
+        "axis": "time",
+        "points": 1725,
+        "floor": 1.626500911715598e-05,
+        "max_abs_delta": 0.16277618058967452,
+        "pair_max_abs_delta": {
+          "1-2": 0.11385853019644632,
+          "1-3": 0.16265060361900868,
+          "2-3": 0.16277618058967452
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 30.0,
+          "label": "30 mm",
+          "status": "检查通过",
+          "checks": {
+            "settled": true,
+            "next": true,
+            "fext": true
+          },
+          "readings": {
+            "近端串扰 NEXT": "25.574 mV"
+          }
+        },
+        {
+          "index": 2,
+          "value": 60.0,
+          "label": "60 mm",
+          "status": "有未通过项",
+          "checks": {
+            "settled": true,
+            "next": true,
+            "fext": false
+          },
+          "readings": {
+            "近端串扰 NEXT": "25.577 mV"
+          }
+        },
+        {
+          "index": 3,
+          "value": 90.0,
+          "label": "90 mm",
+          "status": "有未通过项",
+          "checks": {
+            "settled": true,
+            "next": true,
+            "fext": false
+          },
+          "readings": {
+            "近端串扰 NEXT": "25.575 mV"
+          }
+        }
+      ]
+    },
+    "skew": {
+      "title": "差分对 · 偏斜",
+      "parameter": "skew",
+      "unit": "s",
+      "suggestion": "30p, 60p, 90p",
+      "engine": "Simulform · 耦合线",
+      "change": {
+        "trace": "V(P)",
+        "unit": "V",
+        "axis": "time",
+        "points": 2933,
+        "floor": 6.127059096672758e-05,
+        "max_abs_delta": 0.11304660248788839,
+        "pair_max_abs_delta": {
+          "1-2": 0.07849968609245805,
+          "1-3": 0.11304660248788839,
+          "2-3": 0.07858318932861441
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 3e-11,
+          "label": "30 ps",
+          "status": "检查通过",
+          "checks": {
+            "settled": true,
+            "single_transition": true,
+            "skew": true
+          },
+          "readings": {
+            "接收偏斜 N − P": "21.627 ps"
+          }
+        },
+        {
+          "index": 2,
+          "value": 6e-11,
+          "label": "60 ps",
+          "status": "检查通过",
+          "checks": {
+            "settled": true,
+            "single_transition": true,
+            "skew": true
+          },
+          "readings": {
+            "接收偏斜 N − P": "59.985 ps"
+          }
+        },
+        {
+          "index": 3,
+          "value": 9e-11,
+          "label": "90 ps",
+          "status": "检查通过",
+          "checks": {
+            "settled": true,
+            "single_transition": true,
+            "skew": true
+          },
+          "readings": {
+            "接收偏斜 N − P": "90.018 ps"
+          }
+        }
+      ]
+    },
+    "eye": {
+      "title": "NRZ · 通道眼图",
+      "parameter": "edge",
+      "unit": "s",
+      "suggestion": "75p, 150p, 225p",
+      "engine": "Simulform · 频域通道",
+      "change": {
+        "trace": "V(RX)",
+        "unit": "V",
+        "axis": "time",
+        "points": 6224,
+        "floor": 4.9719982054224206e-05,
+        "max_abs_delta": 0.20740880573636092,
+        "pair_max_abs_delta": {
+          "1-2": 0.13386976436279732,
+          "1-3": 0.20740880573636092,
+          "2-3": 0.08608944419499093
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 7.5e-11,
+          "label": "75 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "970.83 mV  /  949.3 ps   (0.949 UI)"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1.5e-10,
+          "label": "150 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "970.62 mV  /  949.47 ps   (0.949 UI)"
+          }
+        },
+        {
+          "index": 3,
+          "value": 2.25e-10,
+          "label": "225 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "970.23 mV  /  949.47 ps   (0.949 UI)"
+          }
+        }
+      ]
+    },
+    "usb": {
+      "title": "USB 2.0 HS · 480 Mb/s",
+      "parameter": "edge",
+      "unit": "s",
+      "suggestion": "250p, 500p, 750p",
+      "engine": "Simulform · 频域通道",
+      "change": {
+        "trace": "V(RX)",
+        "unit": "V",
+        "axis": "time",
+        "points": 6209,
+        "floor": 3.986281101702872e-05,
+        "max_abs_delta": 0.18317194518997368,
+        "pair_max_abs_delta": {
+          "1-2": 0.12068805460817242,
+          "1-3": 0.18317194518997368,
+          "2-3": 0.07415636070872333
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 2.5e-10,
+          "label": "250 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "785.69 mV  /  1.9786 ns   (0.950 UI)"
+          }
+        },
+        {
+          "index": 2,
+          "value": 5e-10,
+          "label": "500 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "785.42 mV  /  1.9784 ns   (0.950 UI)"
+          }
+        },
+        {
+          "index": 3,
+          "value": 7.5e-10,
+          "label": "750 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "784.17 mV  /  1.9783 ns   (0.950 UI)"
+          }
+        }
+      ]
+    },
+    "ethernet": {
+      "title": "1000BASE-X · 1.25 Gb/s",
+      "parameter": "edge",
+      "unit": "s",
+      "suggestion": "60p, 120p, 180p",
+      "engine": "Simulform · 频域通道",
+      "change": {
+        "trace": "V(RX)",
+        "unit": "V",
+        "axis": "time",
+        "points": 6232,
+        "floor": 3.976658794633768e-05,
+        "max_abs_delta": 0.16064848851673613,
+        "pair_max_abs_delta": {
+          "1-2": 0.10296533562833221,
+          "1-3": 0.16064848851673613,
+          "2-3": 0.06723399926321355
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 6e-11,
+          "label": "60 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "773.25 mV  /  759.86 ps   (0.950 UI)"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1.2e-10,
+          "label": "120 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "773.05 mV  /  759.67 ps   (0.950 UI)"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1.8e-10,
+          "label": "180 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "772.68 mV  /  759.59 ps   (0.949 UI)"
+          }
+        }
+      ]
+    },
+    "ddr": {
+      "title": "DDR4-3200 · DQ",
+      "parameter": "edge",
+      "unit": "s",
+      "suggestion": "27.5p, 55p, 82.5p",
+      "engine": "Simulform · 频域通道",
+      "change": {
+        "trace": "V(RX)",
+        "unit": "V",
+        "axis": "time",
+        "points": 6290,
+        "floor": 8.958313398194446e-05,
+        "max_abs_delta": 0.10051095294622736,
+        "pair_max_abs_delta": {
+          "1-2": 0.061943256903109756,
+          "1-3": 0.10051095294622736,
+          "2-3": 0.04396671334619395
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 2.75e-11,
+          "label": "27.5 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "559.96 mV  /  296.61 ps   (0.949 UI)"
+          }
+        },
+        {
+          "index": 2,
+          "value": 5.5e-11,
+          "label": "55 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "559.51 mV  /  296.59 ps   (0.949 UI)"
+          }
+        },
+        {
+          "index": 3,
+          "value": 8.25e-11,
+          "label": "82.5 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "558.62 mV  /  296.53 ps   (0.949 UI)"
+          }
+        }
+      ]
+    },
+    "pcie": {
+      "title": "PCIe 3.0 · 8 GT/s",
+      "parameter": "edge",
+      "unit": "s",
+      "suggestion": "12.5p, 25p, 37.5p",
+      "engine": "Simulform · 频域通道",
+      "change": {
+        "trace": "V(RX)",
+        "unit": "V",
+        "axis": "time",
+        "points": 6434,
+        "floor": 3.9184350216896834e-05,
+        "max_abs_delta": 0.09459830757393117,
+        "pair_max_abs_delta": {
+          "1-2": 0.05400794653620805,
+          "1-3": 0.09459830757393117,
+          "2-3": 0.044671995188843044
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 1.25e-11,
+          "label": "12.5 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "691.57 mV  /  118.53 ps   (0.948 UI)"
+          }
+        },
+        {
+          "index": 2,
+          "value": 2.5e-11,
+          "label": "25 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "689.82 mV  /  118.46 ps   (0.948 UI)"
+          }
+        },
+        {
+          "index": 3,
+          "value": 3.75e-11,
+          "label": "37.5 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "686.25 mV  /  118.37 ps   (0.947 UI)"
+          }
+        }
+      ]
+    },
+    "hdmi": {
+      "title": "HDMI 2.0 · 6 Gb/s",
+      "parameter": "edge",
+      "unit": "s",
+      "suggestion": "17.5p, 35p, 52.5p",
+      "engine": "Simulform · 频域通道",
+      "change": {
+        "trace": "V(RX)",
+        "unit": "V",
+        "axis": "time",
+        "points": 6374,
+        "floor": 3.9340879265786176e-05,
+        "max_abs_delta": 0.11282508519656495,
+        "pair_max_abs_delta": {
+          "1-2": 0.0669134550297617,
+          "1-3": 0.11282508519656495,
+          "2-3": 0.051358534749443074
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 1.75e-11,
+          "label": "17.5 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "713.85 mV  /  158.11 ps   (0.949 UI)"
+          }
+        },
+        {
+          "index": 2,
+          "value": 3.5e-11,
+          "label": "35 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "712.33 mV  /  158.04 ps   (0.948 UI)"
+          }
+        },
+        {
+          "index": 3,
+          "value": 5.25e-11,
+          "label": "52.5 ps",
+          "status": "检查通过",
+          "checks": {
+            "eye": true,
+            "timing": true
+          },
+          "readings": {
+            "眼高 / 眼宽": "709.12 mV  /  157.96 ps   (0.948 UI)"
+          }
+        }
+      ]
+    },
+    "touchstone": {
+      "title": "Touchstone · S 参数",
+      "parameter": "fc",
+      "unit": "Hz",
+      "suggestion": "500meg, 1G, 1.5G",
+      "engine": "Simulform · 三阶低通",
+      "change": {
+        "trace": "S21 幅值",
+        "unit": "dB",
+        "axis": "frequency",
+        "points": 500,
+        "floor": 0.006000000434294265,
+        "max_abs_delta": 28.624114772798244,
+        "pair_max_abs_delta": {
+          "1-2": 18.061526143207075,
+          "1-3": 28.624114772798244,
+          "2-3": 10.562588629591168
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 500000000.0,
+          "label": "500 MHz",
+          "status": "检查通过",
+          "checks": {
+            "passive": true
+          },
+          "readings": {
+            "S11 · 回波损耗": "0.067334 dB"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1000000000.0,
+          "label": "1 GHz",
+          "status": "检查通过",
+          "checks": {
+            "passive": true
+          },
+          "readings": {
+            "S11 · 回波损耗": "3.0103 dB"
+          }
+        },
+        {
+          "index": 3,
+          "value": 1500000000.0,
+          "label": "1.5 GHz",
+          "status": "检查通过",
+          "checks": {
+            "passive": true
+          },
+          "readings": {
+            "S11 · 回波损耗": "10.931 dB"
+          }
+        }
+      ]
+    },
+    "rfline": {
+      "title": "走线 · 双端口",
+      "parameter": "length_mm",
+      "unit": "mm",
+      "suggestion": "30, 60, 90",
+      "engine": "Simulform · 分布参数",
+      "change": {
+        "trace": "S21 幅值",
+        "unit": "dB",
+        "axis": "frequency",
+        "points": 600,
+        "floor": 0.0001841060108459993,
+        "max_abs_delta": 1.2272288232295747,
+        "pair_max_abs_delta": {
+          "1-2": 0.6137673419696956,
+          "1-3": 1.2272288232295747,
+          "2-3": 0.6134614812598791
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 30.0,
+          "label": "30 mm",
+          "status": "检查通过",
+          "checks": {
+            "passive": true
+          },
+          "readings": {
+            "S11 · 回波损耗": "31.934 dB"
+          }
+        },
+        {
+          "index": 2,
+          "value": 60.0,
+          "label": "60 mm",
+          "status": "检查通过",
+          "checks": {
+            "passive": true
+          },
+          "readings": {
+            "S11 · 回波损耗": "33.181 dB"
+          }
+        },
+        {
+          "index": 3,
+          "value": 90.0,
+          "label": "90 mm",
+          "status": "检查通过",
+          "checks": {
+            "passive": true
+          },
+          "readings": {
+            "S11 · 回波损耗": "44.772 dB"
+          }
+        }
+      ]
+    },
+    "rfmatch": {
+      "title": "L 型匹配 · 负载",
+      "parameter": "r_load",
+      "unit": "Ω",
+      "suggestion": "12.5, 25, 37.5",
+      "engine": "Simulform · L 型匹配",
+      "change": {
+        "trace": "S11 幅值",
+        "unit": "dB",
+        "axis": "frequency",
+        "points": 581,
+        "floor": 0.03301638951002988,
+        "max_abs_delta": 17.139569747593384,
+        "pair_max_abs_delta": {
+          "1-2": 6.531936089216039,
+          "1-3": 14.313403580281737,
+          "2-3": 17.139569747593384
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 12.5,
+          "label": "12.5 Ω",
+          "status": "检查通过",
+          "checks": {
+            "passive": true,
+            "matching": true
+          },
+          "readings": {
+            "并联元件": "电容 5.513289 pF · 信号源侧"
+          }
+        },
+        {
+          "index": 2,
+          "value": 25.0,
+          "label": "25 Ω",
+          "status": "检查通过",
+          "checks": {
+            "passive": true,
+            "matching": true
+          },
+          "readings": {
+            "并联元件": "电容 3.183099 pF · 信号源侧"
+          }
+        },
+        {
+          "index": 3,
+          "value": 37.5,
+          "label": "37.5 Ω",
+          "status": "检查通过",
+          "checks": {
+            "passive": true,
+            "matching": true
+          },
+          "readings": {
+            "并联元件": "电容 1.837763 pF · 信号源侧"
+          }
+        }
+      ]
+    },
+    "dipole": {
+      "title": "振子天线 · 短振子与半波",
+      "parameter": "loss",
+      "unit": "Ω",
+      "suggestion": "0, 1, 2",
+      "engine": "Simulform · 细线振子",
+      "change": {
+        "trace": "E",
+        "unit": "dBi",
+        "axis": "angle",
+        "points": 361,
+        "floor": 0.01179663784449944,
+        "max_abs_delta": 0.11725881954361483,
+        "pair_max_abs_delta": {
+          "1-2": 0.059025143937041946,
+          "1-3": 0.11725881954361483,
+          "2-3": 0.05823367560657289
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 0.0,
+          "label": "0 Ω",
+          "status": "有未通过项",
+          "checks": {
+            "matching": false,
+            "power": true
+          },
+          "readings": {
+            "方向图 · 增益": "2.151 dBi    1 GHz"
+          }
+        },
+        {
+          "index": 2,
+          "value": 1.0,
+          "label": "1 Ω",
+          "status": "有未通过项",
+          "checks": {
+            "matching": false,
+            "power": true
+          },
+          "readings": {
+            "方向图 · 增益": "2.092 dBi    1 GHz"
+          }
+        },
+        {
+          "index": 3,
+          "value": 2.0,
+          "label": "2 Ω",
+          "status": "有未通过项",
+          "checks": {
+            "matching": false,
+            "power": true
+          },
+          "readings": {
+            "方向图 · 增益": "2.034 dBi    1 GHz"
+          }
+        }
+      ]
+    },
+    "array": {
+      "title": "线阵 · 扫描与栅瓣",
+      "parameter": "scan",
+      "unit": "°",
+      "suggestion": "10, 20, 30",
+      "engine": "Simulform · 线阵叠加",
+      "change": {
+        "trace": "H",
+        "unit": "dBi",
+        "axis": "angle",
+        "points": 361,
+        "floor": 0.01084992897676259,
+        "max_abs_delta": 112.35801978180675,
+        "pair_max_abs_delta": {
+          "1-2": 45.61957586856913,
+          "1-3": 112.35801978180675,
+          "2-3": 107.44271348315044
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 10.0,
+          "label": "10 °",
+          "status": "有未通过项",
+          "checks": {
+            "no_grating_lobes": true,
+            "matching": false,
+            "power": true
+          },
+          "readings": {
+            "方向图 · 增益": "12.26 dBi    1 GHz"
+          }
+        },
+        {
+          "index": 2,
+          "value": 20.0,
+          "label": "20 °",
+          "status": "有未通过项",
+          "checks": {
+            "no_grating_lobes": true,
+            "matching": false,
+            "power": true
+          },
+          "readings": {
+            "方向图 · 增益": "11.96 dBi    1 GHz"
+          }
+        },
+        {
+          "index": 3,
+          "value": 30.0,
+          "label": "30 °",
+          "status": "有未通过项",
+          "checks": {
+            "no_grating_lobes": true,
+            "matching": false,
+            "power": true
+          },
+          "readings": {
+            "方向图 · 增益": "11.5 dBi    1 GHz"
+          }
+        }
+      ]
+    },
+    "patch": {
+      "title": "矩形贴片 · 方向图与端口",
+      "parameter": "length",
+      "unit": "mm",
+      "suggestion": "16, 32, 48",
+      "engine": "Simulform · TM10 双缝",
+      "change": {
+        "trace": "E",
+        "unit": "dBi",
+        "axis": "angle",
+        "points": 361,
+        "floor": 0.011452411703456337,
+        "max_abs_delta": 2.6262023456702766,
+        "pair_max_abs_delta": {
+          "1-2": 1.8937613484488645,
+          "1-3": 2.6262023456702766,
+          "2-3": 0.7324409972214121
+        }
+      },
+      "cases": [
+        {
+          "index": 1,
+          "value": 16.0,
+          "label": "16 mm",
+          "status": "有未通过项",
+          "checks": {
+            "near_mode": false,
+            "matching": false,
+            "power": true
+          },
+          "readings": {
+            "方向图 · 增益": "5.591 dBi    3 GHz"
+          }
+        },
+        {
+          "index": 2,
+          "value": 32.0,
+          "label": "32 mm",
+          "status": "检查通过",
+          "checks": {
+            "near_mode": true,
+            "matching": true,
+            "power": true
+          },
+          "readings": {
+            "方向图 · 增益": "6.092 dBi    2.515 GHz"
+          }
+        },
+        {
+          "index": 3,
+          "value": 48.0,
+          "label": "48 mm",
+          "status": "检查通过",
+          "checks": {
+            "near_mode": true,
+            "matching": true,
+            "power": true
+          },
+          "readings": {
+            "方向图 · 增益": "5.476 dBi    1.7 GHz"
+          }
+        }
+      ]
+    }
+  },
+  "errors": {},
+  "controls": {
+    "spi_clock_peak_v": 2.271261718400303,
+    "can_1M_rx_ack_v": 2.0134228187919643,
+    "can_1M_tx_ack_v": 2.7569682258824437e-12,
+    "can_500k_tx_ack_v": 1.8934392550120194,
+    "adc": [
+      {
+        "acquisition_ns": 69.7,
+        "error_lsb": 0.5096505058119157,
+        "settled": false
+      },
+      {
+        "acquisition_ns": 70,
+        "error_lsb": 0.49176648432435427,
+        "settled": true
+      }
+    ],
+    "threephase_idle_peak_a": 1.4620227447791335e-15
+  },
+  "passed": true,
+  "verified": 42,
+  "cases": 126,
+  "cases_with_failed_checks": 17
+}

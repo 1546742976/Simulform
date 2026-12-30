@@ -1,0 +1,299 @@
+{
+  "scikit_rf": "1.9.0",
+  "numpy": "2.4.6",
+  "inputs": {
+    "s11.s1p": {
+      "source": "https://raw.githubusercontent.com/antmicro/gerber2ems/487f5478ff29cb54a08aacdbd948753000ba0773/examples/filter/vna/s11.s1p",
+      "sha256": "0e1935d2be01640832f77452c4e3c1c0212fef301489b54ee966135f5a044d9d",
+      "frequencies": 1001,
+      "ports": 1,
+      "range_hz": [
+        100000000.0,
+        6000000000.0
+      ],
+      "reference_ohm": [
+        50.0
+      ],
+      "max_frequency_error_hz": 0.0,
+      "max_s_difference": 0.0
+    },
+    "s21.s1p": {
+      "source": "https://raw.githubusercontent.com/antmicro/gerber2ems/487f5478ff29cb54a08aacdbd948753000ba0773/examples/filter/vna/s21.s1p",
+      "sha256": "5afabbf64fb8d214d340cb2e07c6c2449aeb70322ec538b2bb2363d14e4d25b1",
+      "frequencies": 1001,
+      "ports": 1,
+      "range_hz": [
+        100000000.0,
+        6000000000.0
+      ],
+      "reference_ohm": [
+        50.0
+      ],
+      "max_frequency_error_hz": 0.0,
+      "max_s_difference": 0.0
+    },
+    "pair_via_through.s4p": {
+      "source": "https://raw.githubusercontent.com/anarthrous-eda/FYSA/d1651cdd9b73a904280d78df822d18f9eeb9bd7b/tests/data/crosscheck/via_shapes/pair_via_through.s4p",
+      "sha256": "0b29b2722216dea3a6f007461409759bd2882c379b61786d0720a4fb9f8dfa4d",
+      "frequencies": 150,
+      "ports": 4,
+      "range_hz": [
+        200000000.0,
+        30000000000.0
+      ],
+      "reference_ohm": [
+        49.4233644793066,
+        49.4233644793066,
+        49.4233644793066,
+        49.4233644793066
+      ],
+      "max_frequency_error_hz": 0.0,
+      "max_s_difference": 0.0,
+      "max_s_difference_after_renormalization_to_50_ohm": 4.215033943395689e-15,
+      "max_s_difference_after_se_to_mixed": 3.672501224390549e-15,
+      "max_s_difference_after_mixed_roundtrip": 4.742874840267547e-16
+    },
+    "line_fine.s2p": {
+      "source": "https://raw.githubusercontent.com/anarthrous-eda/FYSA/d1651cdd9b73a904280d78df822d18f9eeb9bd7b/tests/data/crosscheck/openems/line_fine.s2p",
+      "sha256": "9f8365e2ee7e485a3094be933b7c8d42a98ca98e0054199049b1102349e10b11",
+      "frequencies": 300,
+      "ports": 2,
+      "range_hz": [
+        100000000.0,
+        30000000000.0
+      ],
+      "reference_ohm": null,
+      "max_frequency_error_hz": 0.0,
+      "max_s_difference": 0.0
+    },
+    "line_90ohm_step.s2p": {
+      "source": "https://raw.githubusercontent.com/anarthrous-eda/FYSA/d1651cdd9b73a904280d78df822d18f9eeb9bd7b/ExampleDesigns/Validation_FR4_Microstrip/reference/line_90ohm_step.s2p",
+      "sha256": "4eed53db7863527e950bb9c7e2c4dea30f0374deccbc49f98b7f4bb86c6bb9c4",
+      "frequencies": 279,
+      "ports": 2,
+      "range_hz": [
+        100000000.0,
+        14000000000.0
+      ],
+      "reference_ohm": null,
+      "max_frequency_error_hz": 0.0,
+      "max_s_difference": 0.0
+    },
+    "fysa_line_90ohm_step.s2p": {
+      "source": "https://raw.githubusercontent.com/anarthrous-eda/FYSA/d1651cdd9b73a904280d78df822d18f9eeb9bd7b/ExampleDesigns/Validation_FR4_Microstrip/reference/fysa_line_90ohm_step.s2p",
+      "sha256": "1a2ace2df0fe8d1b18aa9c4a22705df39f73925e8380afc985f5907d5b561077",
+      "frequencies": 279,
+      "ports": 2,
+      "range_hz": [
+        100000000.0,
+        14000000000.0
+      ],
+      "reference_ohm": null,
+      "max_frequency_error_hz": 0.0,
+      "max_s_difference": 0.0
+    },
+    "line_50ohm_eeff_loss.csv": {
+      "source": "https://raw.githubusercontent.com/anarthrous-eda/FYSA/d1651cdd9b73a904280d78df822d18f9eeb9bd7b/ExampleDesigns/Validation_FR4_Microstrip/reference/line_50ohm_eeff_loss.csv",
+      "sha256": "1fc3d755fe5f843fa17bf929d8a11df190cb39e48c396c1c9830cd6d5d0cb6c4"
+    }
+  },
+  "examples": {
+    "load.s1p": {
+      "skrf_indices": [
+        0
+      ],
+      "max_s_difference": 0.0
+    },
+    "lowpass.s2p": {
+      "skrf_indices": [
+        0,
+        1
+      ],
+      "max_s_difference": 0.0
+    },
+    "pair.s4p": {
+      "skrf_indices": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "max_s_difference": 0.0
+    },
+    "mixed.ts": {
+      "skrf_indices": [
+        0,
+        2,
+        1,
+        3
+      ],
+      "max_s_difference": 0.0
+    }
+  },
+  "circuit": {
+    "lowpass_skrf_max_abs": 1.1322097734007353e-15,
+    "lowpass_analytic_power_max_abs": 1.1102230246251565e-15,
+    "cutoff_loss_db": 3.01029995663981,
+    "points": 500,
+    "cutoff_hz": 1000000000.0,
+    "reference_ohm": 50
+  },
+  "filter_vna": {
+    "source": "antmicro/gerber2ems, VNA filter. S11 and S21 only, no reverse data.",
+    "peak_s21_hz": 3392200000.0,
+    "peak_insertion_loss_db": 2.1688740723951447,
+    "peak_group_delay_s": 2.058991248794864e-09,
+    "peak_return_loss_db": 13.921777403757641,
+    "half_power_sampled_interval_hz": [
+      3197500000.0,
+      3628200000.0
+    ],
+    "max_abs_s11": 1.2583673366879002,
+    "max_abs_s11_hz": 5988200000.0,
+    "abs_s11_above_1p000001": 99
+  },
+  "fr4_step": {
+    "source": "https://github.com/ZiadHatab/SMA-PCB-mTRL-kit/tree/031c6947e991b8d8807231ca0fbf627c27d32279",
+    "instrument": "R&S ZVA67, 2023-06-01. Derived TRL data from the pinned FYSA files.",
+    "planes": "Both ends of the 20 mm narrow trace. Traveling waves referenced to each model's own wide line.",
+    "parameters": {
+      "reference": "trl",
+      "zref": 50.0,
+      "monitor": 1000000000.0,
+      "start": 100000000.0,
+      "stop": 14000000000.0,
+      "count": 279,
+      "axis": "linear",
+      "kind": "field",
+      "length_mm": 20.0,
+      "width_mm": 0.88,
+      "h_mm": 1.55,
+      "top_mm": 0.5,
+      "copper_um": 35.0,
+      "er": 4.849,
+      "impedance": 50.0,
+      "launch_mm": 2.941,
+      "loss": "both",
+      "tand": 0.0213,
+      "disp": "wide",
+      "f_ref": 1000000000.0,
+      "rough_um": 1.0,
+      "rho": 17.24,
+      "steps": "auto",
+      "via_l": 0.0,
+      "via_c": 0.0
+    },
+    "calibration": "Dk and Df previously fitted on a different 2.941 mm line. No fitting to the 0.880 mm trace.",
+    "metric": "sqrt(mean(abs(model - measured)**2)), measured = [(S11+S22)/2, (S21+S12)/2]",
+    "rms_complex": {
+      "FYSA": {
+        "to_5_GHz": {
+          "S11": 0.014646550438589628,
+          "S21": 0.006064120960401819
+        },
+        "to_10_GHz": {
+          "S11": 0.02960009884931284,
+          "S21": 0.013172441243115375
+        },
+        "to_14_GHz": {
+          "S11": 0.03357707231815052,
+          "S21": 0.018248388831452304
+        }
+      },
+      "microstrip_steps_off": {
+        "to_5_GHz": {
+          "S11": 0.021894430851431085,
+          "S21": 0.05815592701606093
+        },
+        "to_10_GHz": {
+          "S11": 0.05604123365203061,
+          "S21": 0.11642560550249018
+        },
+        "to_14_GHz": {
+          "S11": 0.06777208399603873,
+          "S21": 0.15060135983936065
+        }
+      },
+      "microstrip_steps_auto": {
+        "to_5_GHz": {
+          "S11": 0.01320108015757851,
+          "S21": 0.007010109958785719
+        },
+        "to_10_GHz": {
+          "S11": 0.028435879069228436,
+          "S21": 0.018353410037075458
+        },
+        "to_14_GHz": {
+          "S11": 0.030751511417818827,
+          "S21": 0.01880129088918649
+        }
+      },
+      "field_steps_off": {
+        "to_5_GHz": {
+          "S11": 0.021505854617997082,
+          "S21": 0.05453816634404814
+        },
+        "to_10_GHz": {
+          "S11": 0.05453118592883898,
+          "S21": 0.11051575487432679
+        },
+        "to_14_GHz": {
+          "S11": 0.0655482742081569,
+          "S21": 0.14315458903157627
+        }
+      },
+      "field_steps_auto": {
+        "to_5_GHz": {
+          "S11": 0.014426831436460268,
+          "S21": 0.006763222621010886
+        },
+        "to_10_GHz": {
+          "S11": 0.028947775360150113,
+          "S21": 0.014539773000962292
+        },
+        "to_14_GHz": {
+          "S11": 0.031002168461045334,
+          "S21": 0.01577852112431311
+        }
+      }
+    }
+  },
+  "fr4_wide": {
+    "note": "Calibration line only, not independent validation.",
+    "effective_permittivity_rms": 0.006747572589730759,
+    "effective_permittivity_max_relative_error": 0.005581511745740064,
+    "attenuation_db_per_cm_rms": 0.013896738920804707
+  },
+  "openems_line": {
+    "note": "FYSA openEMS FDTD lossless line, endpoints at +/-6 mm. The source uses zero thickness. Simulform uses 0.01 um.",
+    "parameters": {
+      "start": 100000000.0,
+      "stop": 30000000000.0,
+      "count": 300,
+      "width_mm": 0.4,
+      "length_mm": 12,
+      "h_mm": 0.2,
+      "copper_um": 0.01,
+      "er": 4.2,
+      "tand": 0,
+      "launch_mm": 0.4,
+      "reference": "trl",
+      "loss": "none",
+      "kind": "field"
+    },
+    "rms_complex": {
+      "to_10_GHz": {
+        "S11": 0.002332150214956221,
+        "S21": 0.0032448444093635146
+      },
+      "to_20_GHz": {
+        "S11": 0.0028036745624855307,
+        "S21": 0.004829340254818818
+      },
+      "to_30_GHz": {
+        "S11": 0.0038511478786253015,
+        "S21": 0.006353405549592559
+      }
+    }
+  }
+}

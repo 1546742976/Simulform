@@ -1,0 +1,731 @@
+{
+  "inputs": {
+    "card": {
+      "path": "boards/PCB_Business_Card.PcbDoc",
+      "sha256": "83662641c34943ec1f5fc25de1a29a93e8444f197158cab3a308ad5ece39db79"
+    },
+    "project": {
+      "path": "boards/PCB_Business_Card.PrjPcb",
+      "sha256": "9270a760ffbad28c99e4d8ae74c3790bd93b27df936236a2f1390bdd663200d9"
+    },
+    "m2": {
+      "path": "upstream/altium_monkey/examples/assets/projects/m2_emmc/m2_emmc.PcbDoc",
+      "sha256": "9cccda95e1068a9dabb04d60d0bd50e6b6823415233383927e7a99669ba6d4e6"
+    },
+    "slots": {
+      "path": "upstream/altium_monkey/examples/assets/projects/loz-old-man/SB0037A.PcbDoc",
+      "sha256": "2fd5ff8f8cc75fb5c4d8a29cab017b181264c9497c6cf0b46f5212e7e8b1d520"
+    },
+    "mechanical": {
+      "path": "upstream/altium_monkey/examples/assets/projects/virtual_fab_layers/virtual_fab_layers.PcbDoc",
+      "sha256": "5ce3ad851cb84cd382b961d647564482ca6cbc0cb9b3043efbd64449e502a3bd"
+    },
+    "markers": {
+      "path": "upstream/altium_monkey/examples/assets/projects/goomba/input/SB0041B.PCBDOC",
+      "sha256": "1894f88bf07303d1eb7c74701e5613c8e25842ae6d0b8b9667bd65bd188eec38"
+    },
+    "planes": {
+      "path": "upstream/FYPA/ExampleDesigns/Sandbox/Sandbox.PcbDoc",
+      "sha256": "a00038ca8f00d2b986974481c80583c11baf5cf7b2af22a32d71e885f59fc782"
+    },
+    "coupon": {
+      "path": "upstream/FYPA/tests/fixtures/sandbox_gerbers/Sandbox.PcbDoc",
+      "sha256": "6330d4e7c5f18d634dbfde3792531158946139e9edbf2701423c03ecb1350168"
+    },
+    "GKO": {
+      "path": "upstream/FYPA/tests/fixtures/sandbox_gerbers/Sandbox.GKO",
+      "sha256": "f1a2e6b502ac76c8b482d8432335f75a33409581a9099bcab460ee5710963de5"
+    },
+    "GTL": {
+      "path": "upstream/FYPA/tests/fixtures/sandbox_gerbers/Sandbox.GTL",
+      "sha256": "b08acb9a1a2af60498c2e567cdef210156f448736b35a8af3725a7b4f8a31856"
+    },
+    "GBL": {
+      "path": "upstream/FYPA/tests/fixtures/sandbox_gerbers/Sandbox.GBL",
+      "sha256": "ed3e3fbef61e105424024f288fd8f9693b278778f4728e822236f2c3e419a57c"
+    }
+  },
+  "boards": {
+    "card": {
+      "title": "PCB_Business_Card",
+      "format": "Altium PCB 6",
+      "key": "pcb",
+      "size_mm": [
+        85.59999898000002,
+        54.00000122
+      ],
+      "layers": [
+        "Top Layer",
+        "Bottom Layer"
+      ],
+      "components": 7,
+      "pads": 20,
+      "traces": 706,
+      "vias": 1,
+      "regions": 0,
+      "nets": 7,
+      "holes": 0,
+      "issues": [],
+      "fingerprint": "83662641c34943ec1f5fc25de1a29a93e8444f197158cab3a308ad5ece39db79"
+    },
+    "project": {
+      "title": "PCB_Business_Card",
+      "format": "Altium PCB 6",
+      "key": "PCB_Business_Card.PcbDoc",
+      "size_mm": [
+        85.59999898000002,
+        54.00000122
+      ],
+      "layers": [
+        "Top Layer",
+        "Bottom Layer"
+      ],
+      "components": 7,
+      "pads": 20,
+      "traces": 706,
+      "vias": 1,
+      "regions": 0,
+      "nets": 7,
+      "holes": 0,
+      "issues": [],
+      "fingerprint": "4b63c479c2d69f588ef7dfb9aa2bb6e7484d0525b25674258581953fd39b0aaa"
+    },
+    "m2": {
+      "title": "m2_emmc",
+      "format": "Altium PCB 6",
+      "key": "pcb",
+      "size_mm": [
+        21.99995600000011,
+        30.000000959999966
+      ],
+      "layers": [
+        "Top Layer",
+        "IN1",
+        "IN2",
+        "Bottom Layer"
+      ],
+      "components": 31,
+      "pads": 275,
+      "traces": 338,
+      "vias": 49,
+      "regions": 4,
+      "nets": 15,
+      "holes": 0,
+      "issues": [],
+      "fingerprint": "9cccda95e1068a9dabb04d60d0bd50e6b6823415233383927e7a99669ba6d4e6"
+    },
+    "slots": {
+      "title": "SB0037A",
+      "format": "Altium PCB 6",
+      "key": "pcb",
+      "size_mm": [
+        72.9615,
+        115.82400000000001
+      ],
+      "layers": [
+        "Top Layer",
+        "L2",
+        "L3",
+        "L4",
+        "L5",
+        "Bottom Layer"
+      ],
+      "components": 282,
+      "pads": 1318,
+      "traces": 4843,
+      "vias": 687,
+      "regions": 73,
+      "nets": 292,
+      "holes": 0,
+      "issues": [],
+      "fingerprint": "2fd5ff8f8cc75fb5c4d8a29cab017b181264c9497c6cf0b46f5212e7e8b1d520"
+    },
+    "mechanical": {
+      "title": "virtual_fab_layers",
+      "format": "Altium PCB 6",
+      "key": "pcb",
+      "size_mm": [
+        92.71000000000001,
+        56.38799999999999
+      ],
+      "layers": [
+        "Top Layer",
+        "Bottom Layer"
+      ],
+      "components": 34,
+      "pads": 282,
+      "traces": 0,
+      "vias": 0,
+      "regions": 0,
+      "nets": 7,
+      "holes": 3,
+      "issues": [],
+      "fingerprint": "5ce3ad851cb84cd382b961d647564482ca6cbc0cb9b3043efbd64449e502a3bd"
+    },
+    "markers": {
+      "title": "SB0041B",
+      "format": "Altium PCB 6",
+      "key": "pcb",
+      "size_mm": [
+        46.35500000000002,
+        27.432000000000016
+      ],
+      "layers": [
+        "Top Layer",
+        "Bottom Layer"
+      ],
+      "components": 51,
+      "pads": 167,
+      "traces": 468,
+      "vias": 65,
+      "regions": 6,
+      "nets": 36,
+      "holes": 0,
+      "issues": [
+        "P15 · 焊盘尺寸无效",
+        "P16 · 焊盘尺寸无效",
+        "P17 · 焊盘尺寸无效"
+      ],
+      "fingerprint": "1894f88bf07303d1eb7c74701e5613c8e25842ae6d0b8b9667bd65bd188eec38"
+    },
+    "planes": {
+      "title": "Sandbox",
+      "format": "Altium PCB 6",
+      "key": "pcb",
+      "size_mm": [
+        240.00000006,
+        160.00000004
+      ],
+      "layers": [
+        "Top Layer",
+        "L2",
+        "L3",
+        "Bottom Layer"
+      ],
+      "components": 40,
+      "pads": 80,
+      "traces": 35,
+      "vias": 21,
+      "regions": 27,
+      "nets": 21,
+      "holes": 0,
+      "issues": [
+        "PLANE1 · P1V_PLANE_TEST · AD 内电层 L2 为负片，未还原最终铜面，无法计算关联网络",
+        "PLANE2 · GND · AD 内电层 L3 为负片，未还原最终铜面，无法计算关联网络"
+      ],
+      "fingerprint": "a00038ca8f00d2b986974481c80583c11baf5cf7b2af22a32d71e885f59fc782"
+    },
+    "coupon": {
+      "title": "Sandbox",
+      "format": "Altium PCB 6",
+      "key": "pcb",
+      "size_mm": [
+        240.00000006,
+        129.99999908
+      ],
+      "layers": [
+        "Top Layer",
+        "Bottom Layer"
+      ],
+      "components": 22,
+      "pads": 44,
+      "traces": 9,
+      "vias": 3,
+      "regions": 10,
+      "nets": 12,
+      "holes": 0,
+      "issues": [],
+      "fingerprint": "6330d4e7c5f18d634dbfde3792531158946139e9edbf2701423c03ecb1350168"
+    }
+  },
+  "slots": [
+    {
+      "pin": "ENC1.M1",
+      "drill_mm": 1.5999993399999999,
+      "slot_mm": 2.99999908,
+      "angle_deg": 90.0
+    },
+    {
+      "pin": "ENC1.M2",
+      "drill_mm": 1.5999993399999999,
+      "slot_mm": 2.99999908,
+      "angle_deg": 90.0
+    }
+  ],
+  "gerber_before_drilling": {
+    "GTL": {
+      "gerber_mm2": 3326.0258549778046,
+      "imported_mm2": 3325.854996678308,
+      "xor_mm2": 0.28815810141004394,
+      "xor_percent": 0.008663736061425382
+    },
+    "GBL": {
+      "gerber_mm2": 31192.02464992,
+      "imported_mm2": 31192.025152330134,
+      "xor_mm2": 0.001054556435317831,
+      "xor_percent": 3.3808527889853906e-06
+    }
+  },
+  "cases": {
+    "card": {
+      "inputs": {
+        "name": "card",
+        "source": {
+          "positive": [
+            "IC1.7"
+          ],
+          "negative": [
+            "IC1.2"
+          ],
+          "volts": 1.0
+        },
+        "loads": [
+          {
+            "name": "sink",
+            "positive": [
+              "C2.2"
+            ],
+            "negative": [
+              "C2.1"
+            ],
+            "amps": 0.1,
+            "distribution": "equal"
+          }
+        ],
+        "links": [],
+        "settings": {
+          "precise": true,
+          "mesh_mm": 0.18,
+          "temperature_c": 20.0,
+          "copper_um": [],
+          "gaps_mm": [],
+          "board_mm": null,
+          "plating_um": 25.0,
+          "rho20": 1.680672268907563e-08,
+          "tcr": 0.00393,
+          "thermal": false,
+          "thermal_mm": 1.0,
+          "h_top": null,
+          "h_bottom": null,
+          "k_board": null,
+          "k_copper": null,
+          "airflow": "自然对流",
+          "max_iterations": 20,
+          "tolerance_c": 0.02
+        },
+        "heat": [],
+        "probes": []
+      },
+      "runs": [
+        {
+          "title": "PCB_Business_Card",
+          "step_mm": 0.18,
+          "triangles": 4610,
+          "loads": [
+            {
+              "name": "sink",
+              "amps": 0.1,
+              "positive_v": 0.9998604170802179,
+              "negative_v": 0.015350892163685773,
+              "supply_drop_v": 0.00013958291978208743,
+              "return_drop_v": 0.015350892163685773,
+              "voltage_v": 0.9845095249165321,
+              "drop_v": 0.015490475083467861
+            }
+          ],
+          "copper_w": 0.0015490475053685266,
+          "kcl_a": 2.942215360235423e-10,
+          "energy_error": 1.922639267034777e-09,
+          "assumptions": [],
+          "max_via_a": 0.0,
+          "independent": {
+            "name": "sink",
+            "amp": 0.1,
+            "positive_v": 0.9998604170802179,
+            "negative_v": 0.015347368828836583,
+            "voltage_v": 0.9845130482513813,
+            "drop_v": 0.015486951748618694
+          },
+          "difference_mv": 0.0035233348491675587
+        },
+        {
+          "title": "PCB_Business_Card",
+          "step_mm": 0.09,
+          "triangles": 10522,
+          "loads": [
+            {
+              "name": "sink",
+              "amps": 0.1,
+              "positive_v": 0.9998604170802179,
+              "negative_v": 0.01535811527605745,
+              "supply_drop_v": 0.0001395829197820876,
+              "return_drop_v": 0.01535811527605745,
+              "voltage_v": 0.9845023018041604,
+              "drop_v": 0.015497698195839538
+            }
+          ],
+          "copper_w": 0.0015497698192282676,
+          "kcl_a": 3.204725373961992e-11,
+          "energy_error": 2.2950917999368702e-10,
+          "assumptions": [],
+          "max_via_a": 0.0,
+          "independent": {
+            "name": "sink",
+            "amp": 0.1,
+            "positive_v": 0.9998604170802179,
+            "negative_v": 0.015359423337820156,
+            "voltage_v": 0.9845009937423977,
+            "drop_v": 0.015499006257602255
+          },
+          "difference_mv": -0.0013080617627166807
+        }
+      ],
+      "relative_mesh_change": 0.0004660764637690479
+    },
+    "coupon": {
+      "inputs": {
+        "name": "coupon",
+        "source": {
+          "positive": [
+            "J1.1"
+          ],
+          "negative": [
+            "J3.1"
+          ],
+          "volts": 1.0
+        },
+        "loads": [
+          {
+            "name": "sink",
+            "positive": [
+              "J2.1"
+            ],
+            "negative": [
+              "J4.1"
+            ],
+            "amps": 1.0,
+            "distribution": "equal"
+          }
+        ],
+        "links": [],
+        "settings": {
+          "precise": true,
+          "mesh_mm": 0.25,
+          "temperature_c": 20.0,
+          "copper_um": [],
+          "gaps_mm": [],
+          "board_mm": null,
+          "plating_um": 25.0,
+          "rho20": 1.680672268907563e-08,
+          "tcr": 0.00393,
+          "thermal": false,
+          "thermal_mm": 1.0,
+          "h_top": null,
+          "h_bottom": null,
+          "k_board": null,
+          "k_copper": null,
+          "airflow": "自然对流",
+          "max_iterations": 20,
+          "tolerance_c": 0.02
+        },
+        "heat": [],
+        "probes": []
+      },
+      "runs": [
+        {
+          "title": "Sandbox",
+          "step_mm": 0.25,
+          "triangles": 7288,
+          "loads": [
+            {
+              "name": "sink",
+              "amps": 1.0,
+              "positive_v": 0.9528939776832297,
+              "negative_v": 0.02347447431096617,
+              "supply_drop_v": 0.04710602231677033,
+              "return_drop_v": 0.02347447431096617,
+              "voltage_v": 0.9294195033722635,
+              "drop_v": 0.0705804966277365
+            }
+          ],
+          "copper_w": 0.07058049662852658,
+          "kcl_a": 2.8438362775773385e-11,
+          "energy_error": 1.1194171948685405e-11,
+          "assumptions": [],
+          "max_via_a": 0.0,
+          "independent": {
+            "name": "sink",
+            "amp": 1.0,
+            "positive_v": 0.9528821077943581,
+            "negative_v": 0.023486289306334115,
+            "voltage_v": 0.929395818488024,
+            "drop_v": 0.070604181511976
+          },
+          "difference_mv": -0.023684884239510984
+        },
+        {
+          "title": "Sandbox",
+          "step_mm": 0.125,
+          "triangles": 24048,
+          "loads": [
+            {
+              "name": "sink",
+              "amps": 1.0,
+              "positive_v": 0.9528834711836807,
+              "negative_v": 0.023484980756523968,
+              "supply_drop_v": 0.0471165288163193,
+              "return_drop_v": 0.023484980756523968,
+              "voltage_v": 0.9293984904271567,
+              "drop_v": 0.07060150957284327
+            }
+          ],
+          "copper_w": 0.07060150957670894,
+          "kcl_a": 1.1568368485370684e-10,
+          "energy_error": 5.4753385516015197e-11,
+          "assumptions": [],
+          "max_via_a": 0.0,
+          "independent": {
+            "name": "sink",
+            "amp": 1.0,
+            "positive_v": 0.9528810443778428,
+            "negative_v": 0.02348749789503739,
+            "voltage_v": 0.9293935464828055,
+            "drop_v": 0.07060645351719452
+          },
+          "difference_mv": -0.004943944351257223
+        }
+      ],
+      "relative_mesh_change": 0.00029762741949718906
+    },
+    "via": {
+      "inputs": {
+        "name": "via",
+        "source": {
+          "positive": [
+            "J19.1"
+          ],
+          "negative": [
+            "J3.1"
+          ],
+          "volts": 1.0
+        },
+        "loads": [
+          {
+            "name": "sink",
+            "positive": [
+              "J20.1"
+            ],
+            "negative": [
+              "J4.1"
+            ],
+            "amps": 1.0,
+            "distribution": "equal"
+          }
+        ],
+        "links": [],
+        "settings": {
+          "precise": true,
+          "mesh_mm": 0.25,
+          "temperature_c": 20.0,
+          "copper_um": [],
+          "gaps_mm": [],
+          "board_mm": null,
+          "plating_um": 25.0,
+          "rho20": 1.680672268907563e-08,
+          "tcr": 0.00393,
+          "thermal": false,
+          "thermal_mm": 1.0,
+          "h_top": null,
+          "h_bottom": null,
+          "k_board": null,
+          "k_copper": null,
+          "airflow": "自然对流",
+          "max_iterations": 20,
+          "tolerance_c": 0.02
+        },
+        "heat": [],
+        "probes": []
+      },
+      "runs": [
+        {
+          "title": "Sandbox",
+          "step_mm": 0.25,
+          "triangles": 4330,
+          "loads": [
+            {
+              "name": "sink",
+              "amps": 1.0,
+              "positive_v": 0.9852581556311542,
+              "negative_v": 0.02347447431096617,
+              "supply_drop_v": 0.014741844368845809,
+              "return_drop_v": 0.02347447431096617,
+              "voltage_v": 0.961783681320188,
+              "drop_v": 0.038216318679811984
+            }
+          ],
+          "copper_w": 0.038216318679707005,
+          "kcl_a": 7.09077241367595e-12,
+          "energy_error": 2.746955476056045e-12,
+          "assumptions": [],
+          "max_via_a": 1.0000000000009293,
+          "independent": {
+            "name": "sink",
+            "amp": 1.0,
+            "positive_v": 0.9852581177514922,
+            "negative_v": 0.023486289306334115,
+            "voltage_v": 0.9617718284451581,
+            "drop_v": 0.03822817155484193
+          },
+          "difference_mv": -0.011852875029944032
+        },
+        {
+          "title": "Sandbox",
+          "step_mm": 0.125,
+          "triangles": 13698,
+          "loads": [
+            {
+              "name": "sink",
+              "amps": 1.0,
+              "positive_v": 0.9852062740562391,
+              "negative_v": 0.023484980756523968,
+              "supply_drop_v": 0.014793725943760962,
+              "return_drop_v": 0.023484980756523968,
+              "voltage_v": 0.9617212932997151,
+              "drop_v": 0.03827870670028493
+            }
+          ],
+          "copper_w": 0.0382787067005055,
+          "kcl_a": 1.1730838522794329e-11,
+          "energy_error": 5.7623043835951e-12,
+          "assumptions": [],
+          "max_via_a": 1.000000000002599,
+          "independent": {
+            "name": "sink",
+            "amp": 1.0,
+            "positive_v": 0.9852568184702848,
+            "negative_v": 0.02348749789503739,
+            "voltage_v": 0.9617693205752474,
+            "drop_v": 0.038230679424752556
+          },
+          "difference_mv": 0.04802727553237379
+        }
+      ],
+      "relative_mesh_change": 0.0016298361635212167
+    },
+    "m2": {
+      "inputs": {
+        "name": "m2",
+        "source": {
+          "positive": [
+            "J1.2"
+          ],
+          "negative": [
+            "J1.1"
+          ],
+          "volts": 3.3
+        },
+        "loads": [
+          {
+            "name": "sink",
+            "positive": [
+              "U2.1"
+            ],
+            "negative": [
+              "U2.2"
+            ],
+            "amps": 0.1,
+            "distribution": "equal"
+          }
+        ],
+        "links": [],
+        "settings": {
+          "precise": true,
+          "mesh_mm": 0.3,
+          "temperature_c": 20.0,
+          "copper_um": [],
+          "gaps_mm": [],
+          "board_mm": null,
+          "plating_um": 25.0,
+          "rho20": 1.680672268907563e-08,
+          "tcr": 0.00393,
+          "thermal": false,
+          "thermal_mm": 1.0,
+          "h_top": null,
+          "h_bottom": null,
+          "k_board": null,
+          "k_copper": null,
+          "airflow": "自然对流",
+          "max_iterations": 20,
+          "tolerance_c": 0.02
+        },
+        "heat": [],
+        "probes": []
+      },
+      "runs": [
+        {
+          "title": "m2_emmc",
+          "step_mm": 0.3,
+          "triangles": 37152,
+          "loads": [
+            {
+              "name": "sink",
+              "amps": 0.1,
+              "positive_v": 3.2906315535709854,
+              "negative_v": 0.0006688878661168776,
+              "supply_drop_v": 0.009368446429014486,
+              "return_drop_v": 0.0006688878661168776,
+              "voltage_v": 3.2899626657048686,
+              "drop_v": 0.010037334295131364
+            }
+          ],
+          "copper_w": 0.0010037334295155155,
+          "kcl_a": 7.275957614183426e-12,
+          "energy_error": 2.370323810432632e-12,
+          "assumptions": [],
+          "max_via_a": 0.1000000000002757,
+          "independent": {
+            "name": "sink",
+            "amp": 0.1,
+            "positive_v": 3.290609526021557,
+            "negative_v": 0.0006754655255003205,
+            "voltage_v": 3.2899340604960567,
+            "drop_v": 0.010065939503943078
+          },
+          "difference_mv": -0.028605208811713703
+        },
+        {
+          "title": "m2_emmc",
+          "step_mm": 0.15,
+          "triangles": 127542,
+          "loads": [
+            {
+              "name": "sink",
+              "amps": 0.1,
+              "positive_v": 3.2905804160190435,
+              "negative_v": 0.0006768002086319349,
+              "supply_drop_v": 0.009419583980956388,
+              "return_drop_v": 0.0006768002086319349,
+              "voltage_v": 3.2899036158104114,
+              "drop_v": 0.010096384189588322
+            }
+          ],
+          "copper_w": 0.0010096384189546333,
+          "kcl_a": 7.275957614183426e-12,
+          "energy_error": 4.158813783980095e-12,
+          "assumptions": [],
+          "max_via_a": 0.10000000000000268,
+          "independent": {
+            "name": "sink",
+            "amp": 0.1,
+            "positive_v": 3.290578393042868,
+            "negative_v": 0.0006755077144547032,
+            "voltage_v": 3.2899028853284134,
+            "drop_v": 0.010097114671586471
+          },
+          "difference_mv": -0.0007304819981488603
+        }
+      ],
+      "relative_mesh_change": 0.005848618014937698
+    }
+  }
+}
