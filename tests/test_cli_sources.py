@@ -1,6 +1,8 @@
 """Command-line replays must not overwrite source material in the output directory."""
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -161,3 +163,21 @@ def test_signal_success_only_prints_real_paths(tmp_path, capsys):
     lines = capsys.readouterr().out
     assert str(tmp_path / "signals.html") in lines and ".sf-" not in lines
     assert not list(tmp_path.glob(".sf-*"))
+
+
+def test_pic_worker_requires_only_its_own_runtime(tmp_path):
+    # The adapter strips parent PYTHONPATH entries, including any geometry wheels.
+    stub = """
+import sys
+sys.path.insert(0, sys.argv[1])
+from simulform.firmware import pic_worker
+from simulform.__main__ import main
+pic_worker.main = lambda: 17
+assert main(["--pic-worker"]) == 17
+"""
+    subprocess.run(
+        [sys.executable, "-I", "-S", "-B", "-c", stub, str(Path(__file__).resolve().parents[1])],
+        cwd=tmp_path,
+        check=True,
+        timeout=30,
+    )

@@ -21,7 +21,7 @@ def load_project(name, key=None):
 
 
 def execute(args):
-    if args.output is None:
+    if args.output is None and (args.run or args.project or args.ki or args.signal):
         from .cli_output import default_output
 
         args.output = default_output(project=bool(args.project))
