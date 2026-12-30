@@ -21,6 +21,7 @@ U8, U16, U32, INT, VOID = ct.c_uint8, ct.c_uint16, ct.c_uint32, ct.c_int, ct.c_v
 Pin = ct.CFUNCTYPE(None, INT, INT)
 TimerCallback = ct.CFUNCTYPE(None, VOID)
 Clock = 1  # QEMU_CLOCK_VIRTUAL
+TRANSLATION_CACHE_MIB = 16
 
 
 class Timer(ct.Structure):
@@ -163,6 +164,10 @@ def main():
         "none",
         "-serial",
         "none",
+        # Only the bounded instruction RAM image executes here. Leaving QEMU
+        # to size a translation buffer from host RAM can reserve 1 GiB per job.
+        "-accel",
+        f"tcg,tb-size={TRANSLATION_CACHE_MIB}",
         "-icount",
         "shift=3,align=off,sleep=off",
         "-nic",
@@ -182,6 +187,7 @@ def main():
         f.writelines(f"{t:.9f} {kind} {level}\n" for t, kind, level in node.log)
         f.write(f"done {end} {count} {writes}\n")
     Path("clock.json").write_text(
-        json.dumps(dict(slip_ns=clock_slip, stop_lag_ns=overrun)), encoding="ascii"
+        json.dumps(dict(slip_ns=clock_slip, stop_lag_ns=overrun, tb_size_mib=TRANSLATION_CACHE_MIB)),
+        encoding="ascii",
     )
     return 0

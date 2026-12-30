@@ -162,3 +162,19 @@ def test_engine_archive_rejects_modified_or_foreign(tmp_path, monkeypatch):
     )
     with pytest.raises(DesignError, match="系统不匹配"):
         packages.install(f)
+
+
+@pytest.mark.external
+@pytest.mark.parametrize("part", ["esp32", "esp32c3"])
+def test_pic_worker_rc_and_cache_budget(part):
+    import os
+
+    if os.environ.get("SIMULFORM_TEST_PICSIMLAB") != "1":
+        pytest.skip("Set SIMULFORM_TEST_PICSIMLAB=1 with PICSimLab 0.9.3 available")
+    live = solve(part, backend="picsimlab")
+    dis = solve(part, backend="picsimlab", feedback="open")
+    m = live.info["measurements"]
+    assert m["tb_size_mib"] == 16
+    assert m["charge_s"] == pytest.approx(100.0e-6 * math.log(2), abs=1.0e-10)
+    assert m["cycles"] > 0 and all(live.info["checks"].values())
+    assert not dis.info["checks"]["feedback"] and dis.info["measurements"]["cycles"] == 0

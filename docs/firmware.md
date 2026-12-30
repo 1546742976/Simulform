@@ -62,6 +62,6 @@ Linux x86-64 使用 [Renode tar.gz](https://github.com/renode/renode/releases/do
 
 也可设置环境变量 `SIMULFORM_RENODE` 为可执行文件的绝对路径，`SIMULFORM_PICSIMLAB` 为解压后安装根目录的绝对路径，再启动程序。在「虚拟芯片」选择引擎。找不到引擎时会明确报错。外部引擎记录输入注入和输出寄存器写入，ACK 表示固件确认响应。内置内核还能记录进入中断的时间。
 
-Renode 使用本地平台描述，略去联网加载的寄存器注释。FE310 的 [SiFive_GPIO](https://github.com/renode/renode-infrastructure/blob/137582ff0564c25f0bf3ea24870018c87a66f88c/src/Emulator/Peripherals/Peripherals/GPIOPort/SiFive_GPIO.cs) 对输入脚有写入限制。适配器在虚拟 CPU 暂停时短暂开启模型写权限，调用 GPIO 输入，恢复并核对原配置。ESP 经 [PICSimLab 的 QEMU 接口](https://github.com/lcgamboa/picsimlab/blob/v0.9.3/src/sim_backend/qemu.h) 在独立进程运行，记录同步回调的最大时钟偏差。仿真终止时关闭该进程。
+Renode 使用本地平台描述，略去联网加载的寄存器注释。FE310 的 [SiFive_GPIO](https://github.com/renode/renode-infrastructure/blob/137582ff0564c25f0bf3ea24870018c87a66f88c/src/Emulator/Peripherals/Peripherals/GPIOPort/SiFive_GPIO.cs) 对输入脚有写入限制。适配器在虚拟 CPU 暂停时短暂开启模型写权限，调用 GPIO 输入，恢复并核对原配置。ESP 经 [PICSimLab 的 QEMU 接口](https://github.com/lcgamboa/picsimlab/blob/v0.9.3/src/sim_backend/qemu.h) 在独立进程运行，记录同步回调的最大时钟偏差。翻译缓存设为 16 MiB，避免在这组片内存程序上预留过大的缓存。仿真终止时关闭该进程。
 
 命令输出目录中的 `signals.html` 是离线报告，`events.csv` 给出时间线，`waveforms.csv` 是波形，`capture.json` 记录模型、参数和校验值。`experiment.json` 可导入重算。
