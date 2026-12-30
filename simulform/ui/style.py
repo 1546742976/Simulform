@@ -252,12 +252,48 @@ def row(parent, *items, spacing=7):
     return l
 
 
+class _ReadingTable(QTableWidget):
+    """Keep full numeric readings visible, even when the window is narrower than the table."""
+
+    _widths = ()
+
+    def fit_readings(self, rows):
+        header = self.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.Interactive)
+        measure = self.fontMetrics().horizontalAdvance
+        widths = [max(42, header.sectionSizeHint(j)) for j in range(self.columnCount())]
+        # Qt's default content sizing samples only part of a large board. A tiny
+        # current near the end of the list may be the only one with an exponent.
+        for row in rows:
+            for j, value in enumerate(row):
+                widths[j] = max(widths[j], min(360, measure(str(value)[:80]) + 20))
+        self._widths = widths
+        self._fit_viewport()
+
+    def _fit_viewport(self):
+        widths = self._widths
+        if not widths:
+            return
+        available = self.viewport().width()
+        if max(widths) * len(widths) <= available:
+            widths = [0] * len(widths)
+        extra, remainder = divmod(max(0, available - sum(widths)), len(widths))
+        for j, width in enumerate(widths):
+            self.setColumnWidth(j, width + extra + int(j < remainder))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit_viewport()
+
+
 def table(cols):
-    t = QTableWidget(0, len(cols))
+    # Grids with dynamic headers (events, statistics and sweeps) size their own columns.
+    t = _ReadingTable(0, len(cols)) if cols else QTableWidget()
     t.setHorizontalHeaderLabels(cols)
     t.setSelectionBehavior(QAbstractItemView.SelectRows)
     t.setSelectionMode(QAbstractItemView.SingleSelection)
     t.setEditTriggers(QAbstractItemView.NoEditTriggers)
+    t.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
     t.verticalHeader().setVisible(False)
     t.verticalHeader().setDefaultSectionSize(32)
     t.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
@@ -276,6 +312,8 @@ def fill_table(t, rows):
             item.setTextAlignment(Qt.AlignCenter)
             item.setToolTip(str(v))
             t.setItem(i, j, item)
+    if isinstance(t, _ReadingTable) and t.editTriggers() == QAbstractItemView.NoEditTriggers:
+        t.fit_readings(rows)
     t.setUpdatesEnabled(True)
 
 

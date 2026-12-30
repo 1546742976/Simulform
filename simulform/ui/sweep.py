@@ -28,7 +28,7 @@ from ..signals.sweep_results import common_traces, comparison_table, export_swee
 from .labinputs import combo
 from .palette import colors
 from .scope import Scope
-from .style import btn, divider, glyph, icon, label, layout, pane, row, set_glyph, state, table
+from .style import btn, divider, fill_table, glyph, icon, label, layout, pane, row, set_glyph, state, table
 from .wavepane import WavePane, cells
 from .workspace import ElidedLabel
 
@@ -403,8 +403,7 @@ class SweepDialog(QDialog):
     def cursor(self):
         self.coordinates.setText(self.scope.cursor_summary())
         self.coordinates.setToolTip(self.scope.cursor_summary())
-        cells(self.cursors, ["工况", "游标 A", "游标 B", "差值 B − A"], self.scope.readings())
-        self.cursors.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        fill_table(self.cursors, self.scope.readings())
 
     def update_detail(self, *args):
         col = self.results.currentColumn()
