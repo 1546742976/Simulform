@@ -212,6 +212,60 @@ def test_title_and_mapping_check(tmp_path):
         import_cir(f)
 
 
+@pytest.mark.parametrize(
+    ("device", "model"),
+    [
+        ("Dclamp out gnd lim", "D"),
+        ("Qdriver out drive gnd lim", "NPN"),
+        ("Mdriver out drive gnd gnd lim", "NMOS"),
+        ("Sgate out gnd drive gnd lim", "SW"),
+    ],
+)
+def test_model_device_on_first_line_is_not_a_title(tmp_path, device, model):
+    source = tmp_path / "无标题.SP"
+    source.write_text(f"{device}\nVbias drive 0 1\nRload out 0 10k\n.model LIM {model}\n.op\n.end")
+    experiment = import_cir(source)
+    assert experiment.circuit.splitlines()[0] == device
+    assert not experiment.notes
+
+
+@engine
+@pytest.mark.parametrize("title", ["", "Diode clamp test circuit\n", "* Dclamp out gnd limiter\n"])
+def test_clamp_round_trip_and_resistor_edit(tmp_path, title):
+    from simulform.signals.lab import recipe, run_lab
+    from simulform.signals.sweep import parameters, run_cases
+
+    source = tmp_path / "外部 限幅.cir"
+    source.write_text(
+        title + "Dclamp out gnd limiter\nVcc in 0 5\nRseries in out 1k\n"
+        ".model limiter D(is=1e-12 n=1)\n.save V(out) I(Rseries)\n.op\n.end\n",
+        encoding="utf-8-sig",
+    )
+    original = source.read_bytes()
+    project = Project.create()
+    project.analysis["experiments"] = [recipe(source)]
+    saved = tmp_path / "移动后" / "限幅.sform"
+    project.save(saved)
+    assert source.read_bytes() == original
+    source.unlink()
+    reopened = Project.load(saved)
+    data = reopened.analysis["experiments"][0]
+    assert data == project.analysis["experiments"][0]
+    assert data["config"]["circuit"].startswith("Dclamp ")
+    cases = run_cases(parameters(data)["Rseries"].vary(data, "1k,2k"), reopened)
+    for case in cases:
+        assert not case.error
+        voltage = case.capture.values["V(out)"][0]
+        assert 0.54 < voltage < 0.60
+        assert case.capture.values["I(Rseries)"][0] == pytest.approx((5 - voltage) / case.value)
+    assert cases[0].capture.values["V(out)"][0] > cases[1].capture.values["V(out)"][0]
+    reopened.analysis["experiments"][0] = cases[1].data
+    reopened.save(saved)
+    edited = Project.load(saved)
+    result = run_lab(edited.analysis["experiments"][0], edited)
+    assert result.values["I(Rseries)"][0] == pytest.approx(cases[1].capture.values["I(Rseries)"][0])
+
+
 def test_incremental_impedance_is_the_step_with_other_currents_held_fixed(tmp_path):
     from simulform.results import Run
     from simulform.signals.bridge import load_port

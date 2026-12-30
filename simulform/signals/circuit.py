@@ -39,6 +39,7 @@ PINS = {
 }
 MODELS = {"M": {"NMOS", "PMOS"}, "Q": {"NPN", "PNP"}, "D": {"D"}, "S": {"SW"}}
 NAMES = re.compile(r"[A-Za-z0-9_+.:/\-\u4e00-\u9fff]{1,96}")
+MODEL_CARD = re.compile(r"\.model\s+([A-Za-z_][\w.-]*)\s+([a-zA-Z]+)\s*(.*)", re.IGNORECASE)
 
 
 @dataclass
@@ -200,6 +201,29 @@ def lines(text):
         yield prev
 
 
+def _looks_like_title(tokens, text):
+    """Only the first physical line can be an unmarked SPICE title."""
+    name = tokens[0]
+    if name.startswith(".") or any(q.isdigit() for q in name):
+        return False
+    kind = name[0].upper()
+    width = PINS.get(kind, 2) + 2
+    if len(tokens) < width:
+        return True
+    # Keep numeric arguments and explicit source cards for normal validation.
+    if not all(q.isalpha() for q in tokens) or tokens[-1].lower() in ("ac", "dc"):
+        return False
+    # A valid model-based device can consist entirely of words, e.g.
+    # "Dclamp out gnd limiter". Look ahead for its actual inline model.
+    if kind in MODELS and len(tokens) == width:
+        model = tokens[-1].lower()
+        for _, line in lines(text):
+            card = MODEL_CARD.fullmatch(line)
+            if card and card[1].lower() == model and card[2].upper() in MODELS[kind]:
+                return False
+    return True
+
+
 def import_cir(path):
     file = Path(path)
     if file.stat().st_size > 3_500_000:
@@ -216,19 +240,7 @@ def import_cir(path):
             raise DesignError(f"第 {no} 行位于 .end 之后")
         a = s.split()
         code = a[0].lower()
-        # Accept a free-form SPICE title only where the first physical line
-        # cannot be a supported device statement. Never swallow a directive.
-        if code == ".title" or (
-            no == 1
-            and not code.startswith(".")
-            and not any(q.isdigit() for q in code)
-            and (
-                len(a) < PINS.get(code[0].upper(), 2) + 2
-                or all(q.isalpha() for q in a)
-                and len(a) > 1
-                and a[-1].lower() not in ("ac", "dc")
-            )
-        ):
+        if code == ".title" or no == 1 and _looks_like_title(a, text):
             notes.append("网表标题  " + s[:150])
             continue
         if code == ".end":
@@ -291,7 +303,7 @@ def compile_net(exp: Experiment):
                 done = True
                 continue
             if ident == ".model":
-                m = re.fullmatch(r"\.model\s+([A-Za-z_][\w.-]*)\s+([a-zA-Z]+)\s*(.*)", s, re.IGNORECASE)
+                m = MODEL_CARD.fullmatch(s)
                 if not m or m[2].upper() not in MODEL_PARAMS:
                     raise DesignError("无法识别器件模型")
                 key, kind = m[1].lower(), m[2].upper()
