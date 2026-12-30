@@ -116,6 +116,10 @@ class Editor(QFrame):
         main.insertWidget(main.count() - 1, divider())
         self.run = btn("运行当前工况    F5", "play", style="secondary", tip="只运行选中的工况  F5")
         foot.addWidget(self.run)
+        # Shortcuts and close events can read the scenario before focus leaves
+        # the spin box. Keep each valid edit attached to its current case.
+        self.volt.setKeyboardTracking(True)
+        self.amps.setKeyboardTracking(True)
         self.volt.valueChanged.connect(self.update_values)
         self.amps.valueChanged.connect(self.update_values)
         self.loads.currentIndexChanged.connect(self.switch_load)
