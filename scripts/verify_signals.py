@@ -35,6 +35,41 @@ LABS = [
 ]
 
 
+def i2c_controls(project, demos, work, run, data):
+    """Verify an asymmetric trace, receiver undershoot and an incomplete clock."""
+    checks = {}
+    for line, params in (
+        ("SCL", dict(pullup=1100)),
+        ("SDA", dict(pullup=220, ron=20, cap=15e-12, vol=0.25, iol=0.03)),
+        ("missing", dict(pullup=2200, ron=1200)),
+    ):
+        experiment = json.loads((project / "experiment-02/experiment.json").read_text("utf8"))
+        routes = experiment.pop("routes")
+        if line in routes:
+            experiment["routes"] = {line: routes[line]}
+        experiment["config"]["params"].update(params)
+        experiment["config"]["name"] = f"I²C · {line}"
+        source = work / f"control-{line}.json"
+        dest = work / f"control-{line}"
+        source.write_text(json.dumps(experiment, ensure_ascii=False), encoding="utf8")
+        run("--signal", source, "--design", demos / "SF-01-signals.sform", "-o", dest)
+        info = data(dest)["info"]
+        flags = info["checks"]
+        values = info["measurements"]
+        assert not flags["sink"] and not flags["electrical"]
+        if line == "missing":
+            assert not any(flags.values()) and values["decoded"] == [None, None]
+        else:
+            assert flags["data"] and flags["timing"]
+            if line == "SCL":
+                assert values["SCL"]["sink_a"] > 0.003 > values["SDA"]["sink_a"]
+                assert values["SCL"]["low_pullup_a"] < 0.003
+            else:
+                assert abs(values["SDA"]["vol_v"] - 0.275) < 1e-4
+        checks[line] = {"checks": flags, "SCL": values["SCL"], "SDA": values["SDA"]}
+    return checks
+
+
 def advanced(lab, labs, demos, work, run, data):
     """Run the packaged plots and repeat positive and negative controls."""
 
@@ -219,6 +254,8 @@ def verify(app, dest):
     report["self_tests"] = {k: v["result"] for k, v in diagnostics.items()}
     import tempfile
 
+    with tempfile.TemporaryDirectory(dir=work, prefix="两线检查-") as tmp:
+        report["i2c_controls"] = i2c_controls(project, demos, Path(tmp), run, data)
     with tempfile.TemporaryDirectory(dir=work, prefix="三组上拉-") as tmp:
         sweep = Path(tmp) / "results"
         run("--signal", "i2c", "--sweep", "pullup=1k,2.2k,4.7k", "-o", sweep)
