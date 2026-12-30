@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import warnings
 from dataclasses import dataclass, field
+from functools import partial
 
 import numpy as np
 from scipy.sparse import coo_matrix
@@ -114,6 +115,48 @@ def conductance(nw, sheet_r, rb):
     return matrix.tocsr()
 
 
+def _potentials(matrix, free, nw, injection, total, solve):
+    """Solve the grounded rails, refining large residuals in edge-current form."""
+
+    def check(x):
+        # Tiny CAD edges or low resistance links can make (G @ x) lose
+        # current in subtraction. Use the zero row sum of the full Laplacian
+        # to form each edge's voltage difference first. Bound temporary arrays.
+        r = -injection
+        for lo in range(0, nw.size, 32768):
+            hi = min(lo + 32768, nw.size)
+            offsets = matrix.indptr[lo : hi + 1]
+            span = slice(offsets[0], offsets[-1])
+            rows = np.repeat(np.arange(hi - lo), np.diff(offsets))
+            currents = (x[matrix.indices[span]] - x[lo:hi][rows]) * matrix.data[span]
+            r[lo:hi] += np.bincount(rows, weights=currents, minlength=hi - lo)
+        if not np.all(np.isfinite(r)):
+            raise DesignError("电流未收敛，请检查网格")
+        kcl = max(
+            abs(r[nw.plus] - total),
+            abs(r[nw.minus] + total),
+            float(np.max(np.abs(r[free]), initial=0.0)),
+        )
+        return r, kcl
+
+    delta = np.zeros(nw.size)
+    if solve is not None:
+        delta[free] = solve(injection[free])
+    if not np.all(np.isfinite(delta)):
+        raise DesignError("电位未收敛，请检查网格")
+    residual, kcl = check(delta)
+    if solve is not None and kcl > max(1.0e-14, total * 1.0e-8):
+        corrected = delta.copy()
+        corrected[free] -= solve(residual[free])
+        if np.all(np.isfinite(corrected)):
+            candidate, error = check(corrected)
+            if error < kcl:
+                delta, residual, kcl = corrected, candidate, error
+    if kcl > max(1.0e-9, total * 1.0e-6):
+        raise DesignError(f"网格解未通过电流守恒检查 (电流残差 {kcl:.2g} A)")
+    return delta, residual, kcl
+
+
 def solve_dc(board: Board, case: Scenario, nw: Network, temperatures=None, barrel_t=None):
     cfg = case.settings
     mat = nw.materials
@@ -152,42 +195,35 @@ def solve_dc(board: Board, case: Scenario, nw: Network, temperatures=None, barre
     low = nw.components == nw.components[nw.minus]
     free = high | low
     free[[nw.plus, nw.minus]] = False
-    delta = np.zeros(nw.size)
-    if free.any() and np.any(injection[free]):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", MatrixRankWarning)
-            try:
+    total = sum(load.amps for load in case.loads)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", MatrixRankWarning)
+        try:
+            solve = None
+            if free.any() and np.any(injection[free]):
                 g = matrix[free][:, free]
                 if len(active) <= 1:
-                    delta[free] = spsolve(g, injection[free])
+                    solve = partial(spsolve, g)
                 else:
-                    # At fixed operating temperature this network is linear.
-                    # Reuse one factorization for the bias point and each
-                    # incremental 1 A step, with all other currents held fixed.
-                    lu = splu(g.tocsc())
-                    delta[free] = lu.solve(injection[free])
-                    step = np.zeros(nw.size)
-                    for i in active:
-                        pos, neg = pins[i]
-                        step.fill(0)
-                        inject(step, pos, neg, 1.0)
-                        step[free] = lu.solve(step[free])
-                        step[nw.plus] = step[nw.minus] = 0.0
-                        ports[i] = (-float(np.mean(step[pos])), float(np.mean(step[neg])))
-                    del lu
-            except (MatrixRankWarning, RuntimeError, ValueError) as e:
-                raise DesignError("矩阵未收敛，请检查铜面连通关系和网格") from e
-    if not np.all(np.isfinite(delta)):
-        raise DesignError("电位未收敛，请检查网格")
+                    # Reuse one factorization for the bias point and the
+                    # incremental 1 A steps at fixed operating temperature.
+                    solve = splu(g.tocsc()).solve
+            delta, residual, kcl = _potentials(matrix, free, nw, injection, total, solve)
+            if solve is not None and len(active) > 1:
+                step = np.zeros(nw.size)
+                for i in active:
+                    pos, neg = pins[i]
+                    step.fill(0)
+                    inject(step, pos, neg, 1.0)
+                    response, _, _ = _potentials(matrix, free, nw, step, 1.0, solve)
+                    ports[i] = (-float(np.mean(response[pos])), float(np.mean(response[neg])))
+            del solve
+        except DesignError:
+            raise
+        except (MatrixRankWarning, RuntimeError, ValueError) as e:
+            raise DesignError("矩阵未收敛，请检查铜面连通关系和网格") from e
     v = delta + high * case.source.volts
     v[~(low | high)] = np.nan
-    residual = matrix @ delta - injection
-    total = sum(load.amps for load in case.loads)
-    kcl = max(
-        abs(residual[nw.plus] - total),
-        abs(residual[nw.minus] + total),
-        float(np.max(np.abs(residual[free]), initial=0.0)),
-    )
     local = delta[nw.nodes]
     grad_v = np.einsum("ij,ijk->ik", local - local[:, 0, None], nw.gradient)
     density = -grad_v / np.asarray(rho).reshape(-1, 1)
@@ -210,11 +246,7 @@ def solve_dc(board: Board, case: Scenario, nw: Network, temperatures=None, barre
     power = sum(q.drop_v * q.amps for q in loads)
     loss = float(losses.sum() + branch_w.sum())
     error = abs(power - loss) / max(abs(power), 1.0e-12)
-    if (
-        not math.isfinite(error)
-        or (error > 1.0e-6 and abs(power - loss) > 1.0e-11)
-        or kcl > max(1.0e-9, total * 1.0e-6)
-    ):
+    if not math.isfinite(error) or (error > 1.0e-6 and abs(power - loss) > 1.0e-11):
         raise DesignError(f"网格解未通过能量或电流守恒检查 (功率偏差 {error:.2g}，电流残差 {kcl:.2g} A)")
     return Electrical(
         v,

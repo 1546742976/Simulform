@@ -128,6 +128,31 @@ def test_resistive_branches_and_multiple_loads():
         simulate(b, c)
 
 
+@pytest.mark.parametrize(("currents", "ret"), [((0.1,), 1.1), ((0.06, 0.04), 1.1), ((0.125,), 1.846)])
+def test_nearly_ideal_open_stub_preserves_return_balance(currents, ret):
+    # The unconnected end of the stub draws zero current. Its large
+    # conductance must not affect the shared return or port steps.
+    b = Board("stub", "test", [Layer("top", 35)], box(-1, -1, 10, 1))
+    for i, pin in enumerate("SGLRX"):
+        b.pads.append(Pad(pin, "J", str(i), pin, (2 * i, 0), (0,), 1, 1))
+    case = Scenario(
+        "stub",
+        Source(("S",), ("G",)),
+        [Load(str(i), ("L",), ("R",), amps) for i, amps in enumerate(currents)],
+        [Link("p", "S", "L", 3.0), Link("g", "G", "R", ret), Link("stub", "R", "X", 1e-9)],
+    )
+    r = simulate(b.finish(), case)
+    e = r.electrical
+    assert e.kcl_error_a < 1e-10
+    assert e.power_error < 1e-10
+    assert e.source_a == pytest.approx(sum(currents), abs=1e-11)
+    assert e.terminal_current[r.network.minus] == pytest.approx(-sum(currents), abs=1e-11)
+    for load, port in zip(e.loads, e.port_resistance, strict=True):
+        assert load.drop_v == pytest.approx(sum(currents) * (3.0 + ret), abs=1e-11)
+        assert port == pytest.approx((3.0, ret), abs=1e-10)
+    assert e.branch_current[-1] == pytest.approx(0.0, abs=1e-11)
+
+
 def test_slot_and_island():
     b = reference_board()
     b.holes.append(box(10, 7, 10.02, 9))

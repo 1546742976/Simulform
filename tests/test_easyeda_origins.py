@@ -145,6 +145,18 @@ def test_invalid_origin_is_reported(tmp_path):
 
 @pytest.mark.external
 @pytest.mark.skipif(not SAMPLE.is_dir(), reason="EasyEDA Viewer fixtures")
+def test_ra6e2_fine_mesh_return_balance():
+    from scripts.validate_easyeda import solution, test_case
+
+    board = read_board(SAMPLE, "PCB1")
+    result = solution(board, test_case(board, standard=False, h=0.08))
+    assert result["load"]["drop_v"] == pytest.approx(0.474599e-3, abs=2e-9)
+    assert result["kcl_error_a"] < 1e-8
+    assert result["power_error"] < 1e-7
+
+
+@pytest.mark.external
+@pytest.mark.skipif(not SAMPLE.is_dir(), reason="EasyEDA Viewer fixtures")
 def test_ra6e2_decoupling_pads_do_not_short_other_nets():
     b = read_board(SAMPLE, "PCB1")
     assert not list(shorts(physical_copper(b)))
