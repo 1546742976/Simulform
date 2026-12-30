@@ -11,6 +11,9 @@ artifacts = [
 ]
 
 if __name__ == "__main__":
+    evidence = root / f"Simulform-{__version__}-verification.zip"
+    if evidence.is_file():
+        artifacts.append(evidence)
     rows = []
     for file in artifacts:
         with file.open("rb") as source:
