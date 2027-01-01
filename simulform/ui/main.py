@@ -172,7 +172,9 @@ class Window(QMainWindow):
         self.top = top = pane("bar")
         l.addWidget(top)
         h = layout(top, row=True, margin=(16, 10, 16, 10), spacing=8)
-        mark = label("")
+        from .guide import SignatureLogo
+
+        mark = SignatureLogo(self)
         mark.setPixmap(icon("logo").pixmap(32, 32))
         mark.setAccessibleName("Simulform")
         h.addWidget(mark)

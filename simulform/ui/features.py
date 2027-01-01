@@ -211,7 +211,7 @@ def features(w, samples, *, include_lab=True):
         partial(w.help, "about"),
         "info",
         "查看版本与软件说明。",
-        ("关于", "版本", "协议", "license", "version", "about", "guan yu"),
+        ("关于", "版本", "协议", "license", "version", "about", "guan yu", "作者", "author", "ThomasYx"),
         blocked="",
     )
     add(

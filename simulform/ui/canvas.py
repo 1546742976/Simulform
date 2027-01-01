@@ -777,6 +777,8 @@ class Canvas(QWidget):
             title.setPixelSize(max(12, min(34, int(self.scale * 1.6))))
             p.setFont(title)
             s = "SF-01    /    POWER DISTRIBUTION" if self.scale > 5.8 else "SF-01"
+            if self.scale >= 5:
+                s += "    /    ThomasYx"
             p.drawText(a, s)
             p.setFont(font)
         p.setPen(QColor("#d3ebe3" if not self.kind else "#f8fcff"))

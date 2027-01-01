@@ -2,12 +2,37 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QDialog, QGridLayout, QScrollArea, QTabWidget
+from PySide6.QtWidgets import QDialog, QGridLayout, QLabel, QScrollArea, QTabWidget
 
 from .. import __version__
 from .style import btn, divider, glyph, label, layout, pane, row
+
+
+class SignatureLogo(QLabel):
+    def __init__(self, window):
+        super().__init__(window)
+        self.window_owner = window
+        self.clicks = 0
+        self.timeout = QTimer(self, singleShot=True, interval=1500)
+        self.timeout.timeout.connect(self.reset_clicks)
+
+    def reset_clicks(self):
+        self.clicks = 0
+
+    def mousePressEvent(self, event):
+        if event.button() != Qt.LeftButton:
+            return super().mousePressEvent(event)
+        self.clicks += 1
+        self.timeout.start()
+        if self.clicks == 7:
+            self.reset_clicks()
+            self.window_owner.help("about")
+            self.window_owner.guide.reveal_signature()
+
+    def mouseDoubleClickEvent(self, event):
+        self.mousePressEvent(event)
 
 
 class Guide(QDialog):
@@ -206,8 +231,23 @@ class Guide(QDialog):
             ],
         )
 
+    def reveal_signature(self):
+        self.signature.setText("")
+        self.pen.start()
+
+    def write_letter(self):
+        length = len(self.signature.text()) + 1
+        self.signature.setText("ThomasYx"[:length])
+        if length >= len("ThomasYx"):
+            self.pen.stop()
+
     def about(self, body):
         row(body, glyph("logo", size=34), label("Simulform", "brand"), label(__version__, "tag"), None)
+        self.signature = label("ThomasYx", "brand")
+        self.signature.setStyleSheet("font: italic 24px 'Segoe Script', 'URW Chancery L', cursive;")
+        self.pen = QTimer(self, interval=95)
+        self.pen.timeout.connect(self.write_letter)
+        row(body, label("设计与开发", "sub"), self.signature, None)
         body.addWidget(label("在本机计算 PCB 供电与温升，分析信号、电路和固件。", wrap=True))
         body.addWidget(divider())
         body.addWidget(label("检查仿真组件", "heading"))
