@@ -22,6 +22,7 @@ from ..board import Pad, Via
 from ..results import display_value
 from .board_probe import Body, component_at, paint_probe, sample, terminal_voltage
 from .field import STOPS, TITLES, field_image
+from .wave_markers import paint_markers
 
 LAYER_COLORS = ["#3dc2a1", "#9c83e8", "#56acff", "#e28c57", "#ec6c87", "#80b9c3", "#b1c96a", "#4391cc"]
 
@@ -57,6 +58,7 @@ def linestring(points):
 
 class Canvas(QWidget):
     picked = Signal(object)
+    wavePicked = Signal(object, int, object)
     info = Signal(str)
     zoomChanged = Signal(int)
     viewChanged = Signal()
@@ -80,6 +82,8 @@ class Canvas(QWidget):
         self.drag = None
         self.dragged = False
         self.probe_enabled = True
+        self.wave_mode = False
+        self.wave_markers = []
         self._probe_anchor = None
         self.probe = None
         self.probe_rect = QRectF()
@@ -91,6 +95,7 @@ class Canvas(QWidget):
 
     def set_board(self, board):
         self.clear_probe(forget=True)
+        self.set_wave_markers([])
         self.board = board
         self.run = None
         self.kind = ""
@@ -213,7 +218,23 @@ class Canvas(QWidget):
     def resizeEvent(self, event):
         if self.fit_mode:
             self.fit()
+        elif self.board:
+            self.zoomChanged.emit(round(100 * self.scale / self.fit_scale()))
+            self.reveal_wave_marker()
         super().resizeEvent(event)
+
+    def reveal_wave_marker(self):
+        """Keep a zoomed-in hit visible when the plot takes space from the board."""
+        if self.fit_mode or not self.wave_mode:
+            return
+        for _, xy, layer, _, active in self.wave_markers:
+            if active and layer in self.visible:
+                tip = QPointF(*xy)
+                pixel = self.transform().map(tip)
+                if not self.rect().adjusted(12, 12, -12, -35).contains(pixel.toPoint()):
+                    self.center = tip
+                    self.update()
+                break
 
     def transform(self):
         t = QTransform()
@@ -302,6 +323,38 @@ class Canvas(QWidget):
 
     def _can_probe(self):
         return self.probe_enabled() if callable(self.probe_enabled) else self.probe_enabled
+
+    def set_wave_mode(self, enabled: bool):
+        self.wave_mode = enabled
+        if not enabled:
+            self.wave_markers.clear()
+        elif self.has_probe and self._probe_anchor[2] and not isinstance(self._probe_anchor[2], Body):
+            self.clear_probe()
+        self.update()
+
+    def set_wave_markers(self, markers):
+        """Replace all numbered markers. Positions are board coordinates in mm."""
+        self.wave_markers = list(markers)
+        self.update()
+
+    def _wave_target(self, point, layer, obj):
+        # A via or plated through hole can be selected at its centre. An
+        # unplated bore, or an ambiguous short between nets, has no signal.
+        if not obj.net:
+            return False
+        p = sh.Point(point.x(), point.y())
+        if isinstance(obj, Pad) and obj.drill and not obj.plated and obj.hole().covers(p):
+            return False
+        for i in self.tree.query(p, predicate="intersects"):
+            other = self.objects[i]
+            if other.net == obj.net:
+                continue
+            layers = (
+                self.hit_layers.get(i, other.layers) if isinstance(other, (Pad, Via)) else (other.layer,)
+            )
+            if layer in layers:
+                return False
+        return True
 
     @property
     def has_probe(self):
@@ -395,21 +448,25 @@ class Canvas(QWidget):
             point = self.xy(event.position())
             obj, layer, exact = self._locate(point)
             self.clear_probe(forget=True)
+            wave = False
             if self._can_probe() and self.edge.contains(point) and not self.cutouts.contains(point):
                 # The forgiving 3 px hit area is for selection only, never for sampling.
                 if exact and (not self.kind or layer == self.layer):
                     self._probe_anchor = (point, layer, obj)
+                    wave = self._wave_target(point, layer, obj)
                 else:
                     body = component_at(self.board, self.boxes, point, self.layer)
                     if body:
                         obj = None
                     if body or self.kind:
                         self._probe_anchor = (point, self.layer, body)
-                if self.has_probe:
+                if self.has_probe and not (self.wave_mode and wave):
                     self._refresh_probe()
             self.selected = obj
             self.highlight = obj.net if obj else ""
             self.picked.emit(obj)
+            if wave:
+                self.wavePicked.emit(obj, layer, (point.x(), point.y()))
             self.update()
         self.drag = None
         self.setCursor(Qt.CrossCursor)
@@ -484,7 +541,8 @@ class Canvas(QWidget):
             p.save()
             self.draw_labels(p, t)
             p.restore()
-            self.annotations(p, t)
+            if not (self.wave_mode and self.wave_markers):
+                self.annotations(p, t)
             legend = self._layer_caption(self.layer)
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(LAYER_COLORS[self.layer % len(LAYER_COLORS)]))
@@ -510,6 +568,9 @@ class Canvas(QWidget):
                     Qt.AlignRight | Qt.AlignVCenter,
                     self.highlight,
                 )
+            if self.wave_mode and self.wave_markers:
+                caption = QRectF(8, 4, p.fontMetrics().horizontalAdvance(legend) + 35, 26)
+                paint_markers(p, self.rect(), t, self.visible, self.wave_markers, caption)
             self.probe_rect = self.probe_close = QRectF()
             if self.probe_visible:
                 point = t.map(self._probe_anchor[0])
