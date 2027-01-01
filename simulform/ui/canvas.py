@@ -6,7 +6,7 @@ import math
 from collections import defaultdict
 
 import shapely as sh
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QLinearGradient,
@@ -16,10 +16,11 @@ from PySide6.QtGui import (
     QPolygonF,
     QTransform,
 )
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QToolTip, QWidget
 
 from ..board import Pad, Via
 from ..results import display_value
+from .board_probe import Body, component_at, paint_probe, sample, terminal_voltage
 from .field import STOPS, TITLES, field_image
 
 LAYER_COLORS = ["#3dc2a1", "#9c83e8", "#56acff", "#e28c57", "#ec6c87", "#80b9c3", "#b1c96a", "#4391cc"]
@@ -78,12 +79,18 @@ class Canvas(QWidget):
         self.overlay = None
         self.drag = None
         self.dragged = False
+        self.probe_enabled = True
+        self._probe_anchor = None
+        self.probe = None
+        self.probe_rect = QRectF()
+        self.probe_close = QRectF()
         self.setMinimumSize(320, 245)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setCursor(Qt.CrossCursor)
 
     def set_board(self, board):
+        self.clear_probe(forget=True)
         self.board = board
         self.run = None
         self.kind = ""
@@ -151,9 +158,13 @@ class Canvas(QWidget):
     def set_field(self, kind):
         self.kind = kind if self.run else ""
         self.overlay = field_image(self.board, self.run, self.kind, self.layer) if self.kind else None
+        if self.probe is not None:
+            self._refresh_probe()
         self.update()
 
     def set_layer(self, k, solitary=True):
+        if k != self.layer:
+            self.clear_probe()
         self.layer = k
         if solitary:
             self.visible = {k}
@@ -165,17 +176,25 @@ class Canvas(QWidget):
         self.set_layer(len(self.board.layers) - 1 - self.layer)
         self.viewChanged.emit()
 
+    def _layer_caption(self, k):
+        face = "背面" if self.flipped else "正面"
+        return f"{face}   ·   L{k + 1}  {self.board.layers[k].name}"
+
     def _fit_geometry(self):
         w, h = self.board.size
         width, height = self.width(), self.height()
-        scale = min((width - 66) / w, (height - 80) / h)
-        if height < 260:
-            # A short viewport can use the space beside the layer caption.
-            # Leave 36 px below the board for the field legend and scale.
-            between_labels = min((width - 300) / w, (height - 46) / h)
-            if between_labels > max(scale, 0.001):
-                return between_labels, -13
-        return max(0.001, scale), 0
+        # The bottom 40 px include the board shadow, scale and field legend.
+        # A wide viewport can use the top strip too. Reserve the widest caption
+        # so the board stays centred and the scale does not jump between layers.
+        fm = self.fontMetrics()
+        margin = 43 + max(
+            fm.horizontalAdvance(self._layer_caption(k)) for k in range(len(self.board.layers))
+        )
+        below_caption = min((width - 66) / w, (height - 72) / h)
+        beside_caption = min((width - 2 * margin) / w, (height - 52) / h)
+        if beside_caption > max(below_caption, 0.001):
+            return beside_caption, -14
+        return max(0.001, below_caption), -4
 
     def fit_scale(self):
         return self._fit_geometry()[0]
@@ -209,6 +228,8 @@ class Canvas(QWidget):
     def zoom(self, factor, anchor=None):
         if not self.board:
             return
+        if self.drag is not None:
+            self.dragged = True
         if anchor is None:
             anchor = QPointF(self.width() / 2, self.height() / 2)
         p = self.xy(anchor)
@@ -220,17 +241,36 @@ class Canvas(QWidget):
         self.update()
 
     def focus_at(self, pos, layer=None, net="", zoom=3.0):
+        self.clear_probe(forget=True)
         if layer is not None:
             self.set_layer(layer)
         self.highlight = net
         self.center = QPointF(*pos)
+        if (
+            self._can_probe()
+            and isinstance(self.selected, Pad)
+            and self.selected.pos == pos
+            and not self.selected.outer(self.layer).is_empty
+        ):
+            self._probe_anchor = (QPointF(*pos), self.layer, self.selected)
         self.scale = max(self.scale, self.fit_scale() * zoom)
         self.fit_mode = False
         self.zoomChanged.emit(round(self.scale / self.fit_scale() * 100))
         self.viewChanged.emit()
         self.update()
 
+    def focus_part(self, part):
+        pins = tuple(p for p in self.board.pads if p.ref == part.ref and part.side in p.layers)
+        self.selected = None
+        anchor = self.boxes[part.ref].center() if part.ref in self.boxes else QPointF(*part.pos)
+        self.focus_at((anchor.x(), anchor.y()), part.side, zoom=2.0)
+        self._probe_anchor = (anchor, part.side, Body(part, pins, "按位号定位"))
+        self._refresh_probe()
+
     def hit(self, point):
+        return self._locate(point)[0]
+
+    def _locate(self, point):
         p = sh.Point(point.x(), point.y())
         matches = []
         for i in self.tree.query(p, predicate="dwithin", distance=3 / self.scale):
@@ -248,8 +288,71 @@ class Canvas(QWidget):
                 else 3
             )
             d = self.tree.geometries[i].distance(p)
-            matches.append((int(self.layer not in layers), int(d > 0), priority, d, int(i)))
-        return self.objects[min(matches)[-1]] if matches else None
+            layer = self.layer if self.layer in layers else max(self.visible.intersection(layers))
+            matches.append((int(d > 0), int(self.layer not in layers), priority, d, int(i), layer))
+        if not matches:
+            return None, self.layer, False
+        # Terminal picking keeps the active layer's original 3 px tolerance.
+        # In inspection mode an exact copper hit wins over a nearby object.
+        if self._can_probe():
+            outside, _, _, _, index, layer = min(matches)
+        else:
+            outside, _, _, _, index, layer = min(matches, key=lambda match: (match[1], *match))
+        return self.objects[index], layer, not outside
+
+    def _can_probe(self):
+        return self.probe_enabled() if callable(self.probe_enabled) else self.probe_enabled
+
+    @property
+    def has_probe(self):
+        return self._probe_anchor is not None
+
+    @property
+    def probe_visible(self):
+        return bool(self.probe and self._can_probe() and self._probe_anchor[1] in self.visible)
+
+    def clear_probe(self, *, forget=False):
+        if forget:
+            self._probe_anchor = None
+        self.probe = None
+        self.probe_rect = QRectF()
+        self.probe_close = QRectF()
+        self.setAccessibleDescription("")
+        self.update()
+
+    def _refresh_probe(self):
+        point, layer, obj = self._probe_anchor
+        self.probe = sample(self.board, self.run, point, layer, obj, self.kind)
+        self.setAccessibleDescription(self.probe.text)
+        self.update()
+
+    def reopen_probe(self):
+        if not self.has_probe or not self._can_probe():
+            return False
+        point, layer, obj = self._probe_anchor
+        if layer not in self.visible or layer != self.layer:
+            self.set_layer(layer, False)
+            self.viewChanged.emit()
+        if not self.rect().contains(self.transform().map(point).toPoint()):
+            self.center = QPointF(point)
+            self.fit_mode = False
+        self.selected = None if isinstance(obj, Body) else obj
+        self.highlight = self.selected.net if self.selected else ""
+        self._refresh_probe()
+        return True
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape and self.probe_visible:
+            self.clear_probe()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def event(self, event):
+        if event.type() == QEvent.ToolTip and self.probe_visible and self.probe_rect.contains(event.pos()):
+            QToolTip.showText(event.globalPos(), self.probe.text, self)
+            return True
+        return super().event(event)
 
     def wheelEvent(self, event):
         self.zoom(1.23 ** (event.angleDelta().y() / 120), event.position())
@@ -257,23 +360,53 @@ class Canvas(QWidget):
 
     def mouseDoubleClickEvent(self, event):
         if event.button() == Qt.LeftButton:
+            self.clear_probe()
             self.fit()
 
     def mousePressEvent(self, event):
         if not self.board:
             return
+        if (
+            event.button() == Qt.LeftButton
+            and self.probe_visible
+            and self.probe_close.contains(event.position())
+        ):
+            self.clear_probe()
+            self.drag = None
+            return
         if event.button() in (Qt.LeftButton, Qt.MiddleButton):
             self.drag = event.position()
+            self.drag_button = event.button()
             self.dragged = False
         elif event.button() == Qt.RightButton:
+            self.clear_probe(forget=True)
             self.highlight = ""
             self.selected = None
             self.picked.emit(None)
             self.update()
 
     def mouseReleaseEvent(self, event):
-        if self.drag is not None and not self.dragged and event.button() == Qt.LeftButton:
-            obj = self.hit(self.xy(event.position()))
+        if (
+            self.drag is not None
+            and not self.dragged
+            and self.drag_button == event.button() == Qt.LeftButton
+            and (event.position() - self.drag).manhattanLength() <= 3
+        ):
+            point = self.xy(event.position())
+            obj, layer, exact = self._locate(point)
+            self.clear_probe(forget=True)
+            if self._can_probe() and self.edge.contains(point) and not self.cutouts.contains(point):
+                # The forgiving 3 px hit area is for selection only, never for sampling.
+                if exact and (not self.kind or layer == self.layer):
+                    self._probe_anchor = (point, layer, obj)
+                else:
+                    body = component_at(self.board, self.boxes, point, self.layer)
+                    if body:
+                        obj = None
+                    if body or self.kind:
+                        self._probe_anchor = (point, self.layer, body)
+                if self.has_probe:
+                    self._refresh_probe()
             self.selected = obj
             self.highlight = obj.net if obj else ""
             self.picked.emit(obj)
@@ -294,20 +427,20 @@ class Canvas(QWidget):
             self.update()
             return
         x, y = pt.x(), pt.y()
-        obj = self.hit(pt)
+        obj, layer, exact = self._locate(pt)
         text = f"X  {x:.3f}     Y  {y:.3f} mm"
         if obj:
             text += "    " + (obj.name if isinstance(obj, Pad) else obj.ident) + "  " + obj.net
         if self.run:
             q = self.run.probe(x, y, self.layer)
-            if q:
+            if q and (not obj or (exact and layer == self.layer and q["net"] == obj.net)):
                 text += f"    {display_value(q['volts'], 6)} V    {display_value(q['drop_mv'], 3)} mV"
                 if self.kind == "loss":
                     text += f"    {display_value(q['loss_mw_mm2'], 3)} mW/mm²"
                 else:
                     text += f"    {display_value(q['density'], 2)} A/mm²"
-            elif isinstance(obj, Pad) and self.board.terminal_layer(obj) == self.layer:
-                val = self.run.meta["terminal_v"].get(obj.ident)
+            elif exact and layer == self.layer and isinstance(obj, Pad):
+                val = terminal_voltage(self.board, self.run, obj, self.layer)
                 if val is not None:
                     text += f"    {display_value(val, 6)} V"
             temp = self.run.temperature(x, y)
@@ -352,9 +485,7 @@ class Canvas(QWidget):
             self.draw_labels(p, t)
             p.restore()
             self.annotations(p, t)
-            face = "背面" if self.flipped else "正面"
-            layer = self.board.layers[self.layer].name
-            legend = f"{face}   ·   L{self.layer + 1}  {layer}"
+            legend = self._layer_caption(self.layer)
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(LAYER_COLORS[self.layer % len(LAYER_COLORS)]))
             p.drawRoundedRect(QRectF(17, 13, 10, 10), 3, 3)
@@ -379,6 +510,11 @@ class Canvas(QWidget):
                     Qt.AlignRight | Qt.AlignVCenter,
                     self.highlight,
                 )
+            self.probe_rect = self.probe_close = QRectF()
+            if self.probe_visible:
+                point = t.map(self._probe_anchor[0])
+                if self.rect().contains(point.toPoint()):
+                    self.probe_rect, self.probe_close = paint_probe(p, self.rect(), point, self.probe)
         finally:
             p.end()
 
