@@ -1,0 +1,568 @@
+"""Home search catalogue. Commands use the same handlers and checks as the toolbar."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import partial
+
+NEEDS_RUN = "请先按 F5 运行当前工况。"
+BUSY = "请等待当前计算或导入完成。"
+
+
+@dataclass(frozen=True)
+class Feature:
+    title: str
+    group: str
+    action: Callable[[], object]
+    icon: str
+    summary: str
+    aliases: tuple[str, ...]
+    shortcut: str = ""
+    blocked: str = ""
+    detail: str = ""
+
+
+def _show_dock(w, name, control):
+    if w.docks[name].isHidden():
+        w.toggle_dock(name)
+    control.setFocus()
+    if name == "editor" and w.editor.scroll.isAncestorOf(control):
+        w.editor.scroll.ensureWidgetVisible(control)
+
+
+def _result(w, table):
+    w.result.tabs.setCurrentWidget(table)
+    _show_dock(w, "result", table)
+
+
+def features(w, samples):
+    """Rebuild on focus or state changes, never keeping an old project's experiment indices."""
+    from .library import SYMBOLS, catalog
+
+    view = w.view
+    result = w.result
+    busy = BUSY if w.job or w.reader else ""
+    no_results = "" if view.run or any(r.matches(w.project, i) for i, r in w.runs.items()) else NEEDS_RUN
+    entries = []
+
+    def add(title, group, action, icon, summary, aliases=(), shortcut="", *, blocked=busy):
+        entries.append(
+            Feature(
+                title, group, action, icon, summary, (*aliases, group, shortcut), shortcut, blocked, summary
+            )
+        )
+
+    # Keep the first few useful with an empty search. No delete, discard or stop actions here.
+    add(
+        "使用帮助",
+        "Help",
+        w.help,
+        "help",
+        "了解操作步骤、常用功能和验证方法。",
+        ("帮助", "入门", "教程", "指南", "help", "guide", "bang zhu"),
+        "F1",
+        blocked="",
+    )
+    add(
+        "打开板图、工程或实验",
+        "工程",
+        w.open_dialog,
+        "open",
+        "选择立创 EDA、Altium、工程、网表或实验设置文件。",
+        (
+            "打开",
+            "导入",
+            "立创",
+            "嘉立创",
+            "立创专业版",
+            "easyeda",
+            "jlc",
+            "ad",
+            "Altium Designer",
+            "PCB",
+            "PcbDoc",
+            "PrjPcb",
+            "epro",
+            "epro2",
+            "epcb2",
+            "sform",
+            "json",
+            "spice",
+            "netlist",
+            "open",
+            "import",
+            "da kai",
+            "dao ru",
+        ),
+        "Ctrl+O",
+    )
+    add(
+        "查找实验",
+        "实验",
+        w.find_lab,
+        "list",
+        "按分类浏览实验、波形预览和当前工程中保存的实验。",
+        ("实验库", "模型库", "查找信号", "实验搜索", "library", "shi yan"),
+        "Ctrl+K",
+    )
+    add(
+        "搜索网络与焊盘",
+        "板图",
+        w.search,
+        "search",
+        "在左侧定位网络、元件、焊盘或引脚。",
+        ("查找网络", "引脚", "位号", "net", "pad", "pin", "wang luo", "han pan"),
+        "Ctrl+F",
+        blocked="",
+    )
+    add(
+        "运行当前工况",
+        "仿真",
+        w.current,
+        "play",
+        "计算右侧选中的一个工况。",
+        ("仿真", "开始", "求解", "计算", "run", "simulate", "yun xing", "fang zhen"),
+        "F5",
+    )
+    add(
+        "工况对比",
+        "结果",
+        partial(_result, w, result.compare),
+        "compare",
+        "打开对比表，点选行切换工况。",
+        ("对比", "比较", "多工况", "电源电流", "compare", "gong kuang dui bi"),
+    )
+    add(
+        "导出报告和数据",
+        "导出",
+        w.export,
+        "export",
+        "将已有结果导出为交互报告、表格及场数据。",
+        ("报告", "导出", "报表", "html", "csv", "npz", "export", "report", "bao gao", "dao chu"),
+        blocked=busy or no_results,
+    )
+    add(
+        "键盘快捷键",
+        "Help",
+        partial(w.help, "keys"),
+        "list",
+        "查看主页与实验室可用的键盘操作。",
+        ("快捷键", "功能速查", "Ctrl+P", "模糊搜索", "热键", "按键", "shortcut", "hotkey", "kuai jie jian"),
+        blocked="",
+    )
+    add(
+        "关于 Simulform",
+        "Help",
+        partial(w.help, "about"),
+        "info",
+        "查看版本与软件说明。",
+        ("关于", "版本", "协议", "license", "version", "about", "guan yu"),
+        blocked="",
+    )
+    add(
+        "仿真组件与自检",
+        "分析工具",
+        w.components,
+        "checkring",
+        "查看求解器位置，运行基础或可选组件自检。",
+        ("组件", "引擎", "自检", "安装", "ngspice", "renode", "picsimlab", "openems", "engine", "zi jian"),
+    )
+    add(
+        "信号与电路",
+        "实验",
+        w.signals,
+        "scope",
+        "打开信号实验室，修改参数、运行并查看波形。",
+        ("信号", "电路", "示波器", "波形", "signal", "scope", "lab", "xin hao", "dian lu"),
+        "Ctrl+L",
+    )
+    add(
+        "测量对照与校准",
+        "分析工具",
+        w.measurements,
+        "probe",
+        "导入实测读数，对照计算结果或校准。",
+        ("实测", "对照", "校准", "测量", "measurement", "calibrate", "ce liang"),
+        blocked=busy or no_results,
+    )
+    add(
+        "导入检查",
+        "工程",
+        w.diagnostics,
+        "checkring",
+        "核对板图来源、尺寸、层叠、网络和导入提示。",
+        ("检查", "诊断", "解析", "diagnostics", "dao ru jian cha"),
+    )
+    add(
+        "打开立创工程文件夹",
+        "工程",
+        w.open_folder,
+        "open",
+        "选择包含 .eprj3 的本地工程目录。",
+        ("文件夹", "立创目录", "eprj3", "folder"),
+    )
+    add(
+        "保存工程",
+        "工程",
+        w.save,
+        "save",
+        "保存工况和实验到当前 .sform 工程。",
+        ("保存", "save", "bao cun"),
+        "Ctrl+S",
+    )
+    add(
+        "工程另存为",
+        "工程",
+        partial(w.save, True),
+        "copy",
+        "选择新的工程路径。",
+        ("另存", "另存为", "save as"),
+    )
+    add(
+        "导出当前板图 PNG",
+        "导出",
+        w.image,
+        "board",
+        "将当前视角和图层保存为图片。",
+        ("截图", "图片", "图像", "png", "image"),
+    )
+    add("导出 KiPI 工程", "导出", w.ki_export, "export", "导出当前工况供 KiPI 复算。", ("KiPI", "KiCad"))
+
+    _board(add, w)
+    _settings(add, w)
+    _experiments(add, w, samples)
+    for e in catalog(w.project.analysis.get("experiments")):
+        symbol = SYMBOLS.get(e.group, SYMBOLS["全部实验"])[0]
+        entries.append(
+            Feature(
+                e.title,
+                e.group,
+                partial(w.signals, e.key),
+                symbol,
+                e.summary,
+                e.aliases,
+                blocked=busy,
+                detail=e.detail,
+            )
+        )
+    return entries
+
+
+def _board(add, w):
+    view = w.view
+    fields = {
+        "": ("board", ("原图", "显示板图", "pcb view", "ban tu")),
+        "volts": ("power", ("节点电压", "电压分布", "voltage", "dian wei")),
+        "drop": ("arrow", ("电压降", "回路压降", "压降图", "ir drop", "voltage drop", "vdrop", "ya jiang")),
+        "density": (
+            "wire",
+            (
+                "电流",
+                "电流方向",
+                "电流分布",
+                "current density",
+                "current",
+                "dl",
+                "dian liu",
+                "dian liu mi du",
+            ),
+        ),
+        "loss": ("power", ("功耗", "发热", "功率损耗", "铜损", "power loss", "sun hao")),
+        "temp": ("heat", ("板温", "温度分布", "热图", "temperature", "wen du")),
+        "rise": ("heat", ("温升图", "热分析", "temperature rise", "wen sheng")),
+    }
+    for key, (symbol, words) in fields.items():
+        button = w.modes[key]
+        blocked = ""
+        if not button.isEnabled():
+            blocked = NEEDS_RUN if not view.run else "请在工况设置中勾选「稳态温升」，再按 F5 运行。"
+        add(
+            button.text(),
+            "板图显示",
+            partial(w.mode, key),
+            symbol,
+            button.toolTip(),
+            words,
+            blocked=blocked,
+        )
+    add(
+        "端子电压标注",
+        "板图",
+        w.bar.tags.click,
+        "tag",
+        "显示或隐藏板图上的端子电压。",
+        ("标注", "电压标签", "labels"),
+        "T",
+        blocked="" if w.bar.tags.isEnabled() else NEEDS_RUN,
+    )
+    add(
+        "适应窗口",
+        "板图",
+        view.fit,
+        "fit",
+        "缩放到整板大小。",
+        ("整板", "复位", "重置缩放", "fit"),
+        "F",
+        blocked="",
+    )
+    add(
+        "翻面",
+        "板图",
+        view.flip,
+        "flip",
+        "从板的另一面查看铜层。",
+        ("翻转", "背面", "flip", "fan mian"),
+        "B",
+        blocked="",
+    )
+    add("放大", "板图", partial(view.zoom, 1.3), "plus", "放大板图。", ("zoom in",), blocked="")
+    add("缩小", "板图", partial(view.zoom, 1 / 1.3), "minus", "缩小板图。", ("zoom out",), blocked="")
+    add(
+        "显示全部铜层",
+        "板图",
+        w.nav.all_layers,
+        "layers",
+        "显示所有铜层。",
+        ("全显", "全部图层"),
+        blocked="",
+    )
+    add("仅显示当前铜层", "板图", w.nav.one_layer, "layers", "隐藏其他铜层。", ("单层",), blocked="")
+    add(
+        "切换图层与网络面板",
+        "视图",
+        partial(w.toggle_dock, "nav"),
+        "left",
+        "显示或收起左侧导航栏。",
+        ("图层", "铜层", "左侧栏", "layers", "tu ceng"),
+        "Ctrl+1",
+        blocked="",
+    )
+    add(
+        "切换结果面板",
+        "视图",
+        partial(w.toggle_dock, "result"),
+        "bottom",
+        "显示或收起下方结果表。",
+        ("结果", "底栏", "results"),
+        "Ctrl+2",
+        blocked="",
+    )
+    add(
+        "切换工况面板",
+        "视图",
+        partial(w.toggle_dock, "editor"),
+        "right",
+        "显示或收起右侧工况设置。",
+        ("右侧栏", "sidebar"),
+        "Ctrl+3",
+        blocked="",
+    )
+    add(
+        "专注板图",
+        "视图",
+        w.toggle_focus,
+        "expand",
+        "隐藏侧栏和结果，或恢复工作台。",
+        ("专注模式", "全屏", "focus", "fullscreen"),
+        "F11",
+        blocked="",
+    )
+    add(
+        "切换深浅主题",
+        "视图",
+        w.toggle_theme,
+        "dark",
+        "在浅色和深色外观之间切换。",
+        (
+            "主题",
+            "深色",
+            "浅色",
+            "暗色",
+            "深色模式",
+            "夜间模式",
+            "颜色",
+            "theme",
+            "dark",
+            "light",
+            "zhu ti",
+        ),
+        "Ctrl+Shift+L",
+        blocked="",
+    )
+
+
+def _settings(add, w):
+    editor = w.editor
+    result = w.result
+    add(
+        "运行全部工况",
+        "仿真",
+        w.all_cases,
+        "play",
+        "按顺序计算工程内的全部工况。",
+        ("运行全部", "全部运行", "批量计算", "run all", "batch"),
+        "F6",
+    )
+    for widget, title, symbol, words in [
+        (editor.cases, "工况设置", "tune", ("工况", "选择工况", "切换工况", "scenario", "gong kuang")),
+        (
+            editor.volt,
+            "电源电压",
+            "power",
+            ("电压", "电源", "供电", "source", "volts", "dian ya", "dian yuan"),
+        ),
+        (editor.loads, "选择负载", "chip", ("支路", "负载", "load", "fu zai")),
+        (editor.amps, "负载电流", "power", ("支路电流", "电流设置", "恒流", "amps", "fu zai dian liu")),
+        (editor.method, "多脚分流", "wire", ("同组等电位", "按引脚均分", "分流")),
+        (editor.precision, "仿真精度", "tune", ("精度", "快速估算", "精确仿真", "precision")),
+        (editor.thermal, "稳态温升", "heat", ("热计算", "温升设置", "热仿真", "thermal")),
+    ]:
+        add(
+            title,
+            "工况设置",
+            partial(_show_dock, w, "editor", widget),
+            symbol,
+            "定位到右侧的" + title + "。",
+            words,
+        )
+    for (role, side), (button, _) in editor.pin_widgets.items():
+        title = button.accessibleName()
+        add(
+            title,
+            "端子",
+            button.click,
+            "pins",
+            "选择同一网络上的一个或多个焊盘。",
+            (
+                title[2:-2],
+                "接地" if side == "negative" else "正极",
+                "gnd" if side == "negative" else "vcc",
+                "电源端子" if role == "source" else "负载端子",
+            ),
+        )
+    add(
+        "复制当前工况",
+        "工况设置",
+        editor.duplicate,
+        "copy",
+        "创建当前工况的副本并切换到副本。",
+        ("复制工况", "新建工况", "新增工况", "duplicate"),
+    )
+    add("重命名工况", "工况设置", editor.rename, "edit", "修改当前工况的名称。", ("工况名称",))
+    add(
+        "增加负载",
+        "工况设置",
+        editor.add_load,
+        "plus",
+        "输入新负载名称，添加一条支路。",
+        ("添加负载", "新增负载"),
+    )
+    add("重命名负载", "工况设置", editor.rename_load, "edit", "修改当前负载的名称。", ("负载名称",))
+    for page, (title, symbol, words) in enumerate(
+        [
+            (
+                "层叠与材料",
+                "layers",
+                (
+                    "电气与热参数",
+                    "参数设置",
+                    "层叠",
+                    "叠层",
+                    "网格",
+                    "铜厚",
+                    "板厚",
+                    "材料",
+                    "mesh",
+                    "stackup",
+                ),
+            ),
+            ("温升与热源", "heat", ("散热", "热源", "环境温度", "风速", "热参数", "heat")),
+            ("串联器件", "chip", ("串联电阻", "分流电阻", "电阻", "resistor")),
+            ("设置测点", "probe", ("添加测点", "探针", "测点设置")),
+        ]
+    ):
+        add(
+            title,
+            "工况参数",
+            partial(editor.options, page),
+            symbol,
+            "打开工况参数中的「" + title + "」。",
+            words,
+        )
+    for table, title, symbol, words in [
+        (result.load, "负载压降", "chip", ("供电压降", "回流压降", "负载表", "负载电压")),
+        (result.branch, "过孔与器件", "layers", ("过孔", "过孔电流", "孔电流", "孔壁", "via", "guo kong")),
+        (result.probe, "测点", "probe", ("测点结果", "probe", "ce dian")),
+        (result.detail, "计算记录", "list", ("日志", "错误", "失败", "警告", "log")),
+        (result.peaks, "热点", "heat", ("最高板温", "热点位置", "hotspot", "re dian")),
+    ]:
+        add(
+            title,
+            "结果",
+            partial(_result, w, table),
+            symbol,
+            "打开下方结果中的「" + result.tabs.tabText(result.tabs.indexOf(table)) + "」。",
+            words,
+        )
+
+
+def _experiments(add, w, samples):
+    add(
+        "信号多工况扫描",
+        "实验工具",
+        partial(w.signals, "i2c", tool="sweep"),
+        "compare",
+        "以 I²C 为例打开参数扫描。其他实验中按 Ctrl+Shift+R 也可对比多组波形。",
+        ("信号多工况", "参数扫描", "扫描参数", "波形对比", "sweep", "Ctrl+Shift+R"),
+    )
+    add(
+        "提取信号走线与回流",
+        "实验工具",
+        partial(w.signals, "i2c", tool="routes"),
+        "wire",
+        "以 I²C 为例，从当前板图选择起点、终点和参考网络。",
+        ("从 PCB 提取", "走线提取", "布线", "信号路径", "route"),
+    )
+    add(
+        "选择板上元件",
+        "实验工具",
+        partial(w.signals, tool="parts"),
+        "chip",
+        "从当前板图选择元件，建立电路实验。",
+        ("提取元件", "提取电路", "component"),
+    )
+    add(
+        "负载阶跃",
+        "实验工具",
+        partial(w.signals, tool="load"),
+        "scope",
+        "用当前工况的供电和回流压降建立负载阶跃实验。",
+        ("负载跳变", "负载瞬态", "load step"),
+        blocked=NEEDS_RUN if not w.view.run else (BUSY if w.reader or w.job else ""),
+    )
+    add(
+        "双路供电演示板",
+        "示例",
+        partial(w.sample, "demo"),
+        "board",
+        "切换到演示板并运行全部工况。",
+        ("演示板", "示例板", "双路供电", "demo", "yan shi ban"),
+    )
+    add(
+        "双线压降基准板",
+        "示例",
+        partial(w.sample, "reference"),
+        "board",
+        "切换到双线板并计算基准压降。",
+        ("基准板", "reference"),
+    )
+    for title, filename in samples.items():
+        add(
+            title,
+            "示例",
+            partial(w.open_example, filename),
+            "board",
+            "打开随附示例工程，运行第一组实验。",
+            ("样例", filename),
+        )

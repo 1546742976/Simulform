@@ -381,8 +381,9 @@ class Editor(QFrame):
         self.switch_load(self.loads.currentIndex())
         self.changed.emit()
 
-    def options(self):
+    def options(self, page=0):
         d = Options(self, self.project.board, self.project.case)
+        d.tabs.setCurrentIndex(page)
         try:
             if d.exec() == QDialog.Accepted and d.case != self.project.case:
                 self.project.cases[self.project.index] = d.case

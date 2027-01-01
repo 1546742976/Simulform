@@ -6,24 +6,17 @@ import csv
 import math
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 
 from ..board import DesignError
 from ..scenario import bounded
 
-PREFIX = {
-    "": 1.0,
-    "t": 1e12,
-    "g": 1e9,
-    "meg": 1e6,
-    "k": 1e3,
-    "m": 1e-3,
-    "u": 1e-6,
-    "n": 1e-9,
-    "p": 1e-12,
-    "f": 1e-15,
-}
-NUMBER = re.compile(r"([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)\s*([a-zA-ZΩµμ]*)")
+_POWERS = {"": 0, "t": 12, "g": 9, "meg": 6, "k": 3, "m": -3, "u": -6, "n": -9, "p": -12, "f": -15}
+PREFIX = {key: float(f"1e{power}") for key, power in _POWERS.items()}
+# Consume the whole decimal once, even when an invalid suffix follows a long input.
+_DIGITS = r"((?>[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?))\s*"
+NUMBER = re.compile(_DIGITS + r"([a-zA-ZΩµμ]*)")
 SOURCES = {
     "dc": "直流",
     "step": "阶跃",
@@ -35,6 +28,29 @@ SOURCES = {
 }
 
 
+def _scaled(digits, power, text):
+    """Combine decimal exponents before the only conversion to binary floating point."""
+    if power:
+        mantissa, _, exponent = digits.lower().partition("e")
+        if exponent:
+            # Ignore zero padding. An exponent with 20 significant digits exceeds
+            # even the maximum possible string length, so no mantissa can offset it.
+            magnitude = exponent.lstrip("+-0")
+            if len(magnitude) > 19:
+                if not mantissa.strip("+-0."):
+                    return float(mantissa)
+                raise DesignError("数值越界 " + text[:65])
+            shift = int(magnitude or "0")
+            power += -shift if exponent.startswith("-") else shift
+        digits = f"{mantissa}e{power}"
+    value = float(digits)
+    if not math.isfinite(value) or abs(value) > 1e30:
+        raise DesignError("数值越界 " + text[:65])
+    if value == 0 and digits.lower().partition("e")[0].strip("+-0."):
+        raise DesignError("数值过小 " + text[:65])
+    return value
+
+
 def number(text):
     """Strict SPICE multipliers. M is milli in SPICE, use meg for megohms."""
     s = str(text).strip()
@@ -43,7 +59,7 @@ def number(text):
         raise DesignError("数值格式无效 " + s[:65])
     unit = m[2].replace("µ", "u").replace("μ", "u")
     if unit in ("F", "A", "V", "H", "Hz", "s", "Ω", "Ohm", "ohm", "W"):
-        scale = 1.0
+        power = 0
     else:
         token = unit.lower()
         part = "meg" if token.startswith("meg") else token[:1]
@@ -60,18 +76,15 @@ def number(text):
             "w",
         ):
             raise DesignError("单位或倍率无法识别 " + s[:65])
-        scale = PREFIX[part]
-    value = float(m[1]) * scale
-    if not math.isfinite(value) or abs(value) > 1e30:
-        raise DesignError("数值越界 " + s[:65])
-    return value
+        power = _POWERS[part]
+    return _scaled(m[1], power, s)
 
 
 # SI labels on lab inputs are different from suffixes inside a SPICE deck.
 # Use powers of ten so exact units (e.g. 35 µm in a µm box) round-trip.
 _SCALED = {"mm": ("m", -3), "µm": ("m", -6), "nΩ·m": ("Ω·m", -9), "mW": ("W", -3)}
 _PREFIXABLE = {"Hz", "s", "F", "H", "A", "V", "Ω", "m", "m/s", "bit/s", "Bd", "Ω/m", "W", "Ω·m"}
-_QUANTITY = re.compile(r"([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)\s*(\S*)")
+_QUANTITY = re.compile(_DIGITS + r"(\S*)")
 
 
 def quantity(text, unit):
@@ -84,7 +97,7 @@ def quantity(text, unit):
     suffix = re.sub("ohms?", "Ω", suffix.replace("μ", "µ"), flags=re.IGNORECASE)
     suffix = suffix.replace("bps", "bit/s").replace("Ω*m", "Ω·m")
     if not suffix or suffix == unit:
-        return number(digits)
+        return _scaled(digits, 0, s)
     root, power = _SCALED.get(unit, (unit, 0))
     for symbol in ("V", "A") if unit in ("V/A", "A/V") else (root,):
         if symbol not in _PREFIXABLE or not suffix.lower().endswith(symbol.lower()):
@@ -96,7 +109,7 @@ def quantity(text, unit):
             prefix = "meg"
         prefix = prefix.lower().replace("µ", "u")
         if prefix in PREFIX:
-            return float(digits) * 10 ** (round(math.log10(PREFIX[prefix])) - power)
+            return _scaled(digits, _POWERS[prefix] - power, s)
     if suffix != "F" and suffix.lower().replace("µ", "u") in PREFIX:
         return number(s)
     expected = "，需要 " + unit if unit else "，请填写数值"
@@ -104,7 +117,24 @@ def quantity(text, unit):
 
 
 def fmt(x):
-    return f"{number(x):.15g}"
+    """Keep distinct inputs distinct in editable text and SPICE decks."""
+    return str(number(x)).removesuffix(".0")
+
+
+def notation(value):
+    """Shift the decimal point in the shortest round-trippable input string."""
+    text = fmt(value)
+    decimal = Decimal(text)
+    power = decimal.adjusted() // 3 * 3
+    if not power or power < -15 or power > 12:
+        return text
+    # Rebuilding the digits directly also avoids rounding by a caller's Decimal context.
+    sign, digits, exponent = decimal.as_tuple()
+    coefficient = format(Decimal((sign, digits, exponent - power)), "f")
+    if "." in coefficient:
+        coefficient = coefficient.rstrip("0").rstrip(".")
+    suffix = {-15: "f", -12: "p", -9: "n", -6: "u", -3: "m", 3: "k", 6: "meg", 9: "G", 12: "T"}
+    return coefficient + suffix[power]
 
 
 def samples_csv(path):

@@ -6,9 +6,10 @@ import json
 import re
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QProcess, QProcessEnvironment, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -35,15 +36,20 @@ from ..results import Run, export_reports
 from .canvas import Canvas
 from .controls import Editor
 from .exports import new_folder, output_file, write_png
+from .features import features
 from .panels import Navigator, ResultsPane
+from .quickfind import QuickFind
 from .style import btn, divider, icon, label, layout, pane, row, set_glyph, state, theme
 from .workspace import BoardTools, ElidedLabel
 
-BOARDS = (
-    "*.epro2 *.epro *.epcb2 *.eprj3 *.epcb *.epru *.PcbDoc *.pcbdoc *.PrjPcb *.prjpcb *.json *.zip *.sform"
-)
+BOARDS = "*.epro2 *.epro *.epcb2 *.eprj3 *.epcb *.epru *.PcbDoc *.pcbdoc *.PrjPcb *.prjpcb *.json *.JSON *.zip *.sform"
 LAB_FILES = "*.cir *.sp *.spice *.net *.CIR *.SP *.SPICE *.NET *.s*p *.ts *.S*P *.TS"
-FORMATS = f"所有支持文件 ({BOARDS} {LAB_FILES});;PCB 设计与仿真工程 ({BOARDS});;Touchstone 和网表 ({LAB_FILES});;所有文件 (*)"
+FORMATS = (
+    f"所有支持文件 ({BOARDS} {LAB_FILES});;PCB 设计与仿真工程 ({BOARDS});;"
+    f"信号实验设置 (*.json *.JSON);;Touchstone 和网表 ({LAB_FILES});;所有文件 (*)"
+)
+EXPERIMENT_LIMIT = 16 * 1024 * 1024  # Same bound as signals.lab.recipe, not the PCB limit.
+JSON_HINT = "请选择立创标准版 PCB JSON 或 Simulform 实验设置（experiment.json），不要选择结果文件。"
 SAMPLES = {
     "I²C 上拉与波形对照": "SF-01-signals.sform",
     "固件反馈与双芯片": "SF-01-firmware.sform",
@@ -55,6 +61,60 @@ SAMPLES = {
 
 def is_lab_file(path):
     return bool(re.fullmatch(r"\.(s\d{1,2}p|ts|cir|net|sp|spice)", Path(path).suffix, re.IGNORECASE))
+
+
+def open_as_lab(path):
+    """Identify an experiment only on open. Its normal loader still validates and runs it."""
+    path = Path(path)
+    if is_lab_file(path):
+        return not path.is_dir()
+    if path.suffix.lower() != ".json" or not path.is_file():
+        return False
+    size = path.stat().st_size
+    if size > EXPERIMENT_LIMIT:
+        return False
+    with path.open("rb") as f:
+        prefix = f.read(4096)
+        # The board reader also accepts renamed archives and wrapped EasyEDA documents.
+        if prefix.startswith(b"PK\x03\x04") or re.match(
+            rb'(?:\xef\xbb\xbf)?\s*\{\s*"(?:head|shape|dataStr|layers|canvas)"\s*:', prefix
+        ):
+            return False
+        raw = prefix + f.read(max(0, size + 1 - len(prefix)))
+    if len(raw) != size:
+        raise DesignError("读取时文件大小发生变化，请重新打开")
+    try:
+        data = json.loads(raw.decode("utf-8-sig"))
+    except json.JSONDecodeError as exc:
+        raise DesignError(f"JSON 格式错误，第 {exc.lineno} 行，第 {exc.colno} 列。") from exc
+    except UnicodeDecodeError as exc:
+        raise DesignError("JSON 文件需要使用 UTF-8 编码。") from exc
+    except (ValueError, RecursionError) as exc:
+        raise DesignError("JSON 数值过长或嵌套层数过多。") from exc
+    if not isinstance(data, dict):
+        raise DesignError(JSON_HINT)
+    if data.keys() & {"head", "shape", "dataStr", "layers", "canvas"}:
+        return False
+
+    from ..signals.lab import MODELS
+
+    if "circuit" in data:
+        kind, config = "circuit", data
+    else:
+        kind, config = data.get("type"), data.get("config")
+    if not isinstance(kind, str) or (kind != "circuit" and kind not in MODELS):
+        raise DesignError(JSON_HINT)
+    if not isinstance(config, dict):
+        raise DesignError("实验设置缺少有效的 config 对象。请打开导出的 experiment.json。")
+    if kind == "circuit":
+        from ..signals.circuit import Experiment
+
+        Experiment.from_data(config)
+    else:
+        if not isinstance(config.get("name", ""), str):
+            raise DesignError("实验名称需要使用文本。")
+        MODELS[kind].values(config.get("params"))
+    return True
 
 
 class Reader(QThread):
@@ -85,8 +145,9 @@ class Window(QMainWindow):
     completed = Signal(bool)
     imported = Signal()
 
-    def __init__(self, start_demo=True):
+    def __init__(self, start_demo=True, *, smoke=False):
         super().__init__()
+        self.smoke = smoke
         self.setWindowTitle("Simulform")
         area = self.screen().availableGeometry()
         self.resize(min(1480, area.width() - 30), min(920, area.height() - 70))
@@ -114,9 +175,7 @@ class Window(QMainWindow):
         h.addWidget(mark)
         self.brand = label("Simulform", "brand")
         h.addWidget(self.brand)
-        h.addSpacing(6)
         h.addWidget(divider(True))
-        h.addSpacing(5)
         self.doc = QWidget()
         self.doc.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         head = layout(self.doc, spacing=2)
@@ -128,7 +187,11 @@ class Window(QMainWindow):
         self.stats = ElidedLabel("sub")
         head.addWidget(self.stats)
         h.addWidget(self.doc, 1)
-        self.open_button = btn("打开", "open", self.open_dialog, "flat", "打开设计或仿真工程  Ctrl+O", 17)
+        self.quick = QuickFind(self, lambda: features(self, SAMPLES))
+        h.addWidget(self.quick)
+        self.open_button = btn(
+            "打开", "open", self.open_dialog, "flat", "打开设计、工程或信号实验  Ctrl+O", 17
+        )
         h.addWidget(self.open_button)
         self.projects = btn("工程", "board", style="flat", tip="切换工程与样例", size=17)
         pm = QMenu(self)
@@ -169,6 +232,16 @@ class Window(QMainWindow):
         self.tools_menu.addSeparator()
         self.tools_menu.addAction("仿真组件与自检…", self.components)
         h.addWidget(self.tools)
+        self.guide = None
+        self.help_button = btn("Help", "help", style="flat", tip="Help · 帮助与功能速查  F1", size=18)
+        self.help_menu = QMenu(self)
+        self.help_menu.addAction("功能速查\tCtrl+P", lambda: self.quick.begin())
+        self.help_menu.addAction("使用帮助\tF1", self.help)
+        self.help_menu.addAction("键盘快捷键", lambda: self.help("keys"))
+        self.help_menu.addSeparator()
+        self.help_menu.addAction("关于 Simulform", lambda: self.help("about"))
+        self.help_button.setMenu(self.help_menu)
+        h.addWidget(self.help_button)
         self.theme_switch = btn(
             "",
             "light" if QApplication.instance().dark else "dark",
@@ -265,6 +338,8 @@ class Window(QMainWindow):
             ("Ctrl+2", lambda: self.toggle_dock("result")),
             ("Ctrl+3", lambda: self.toggle_dock("editor")),
             ("Ctrl+F", self.search),
+            ("Ctrl+P", self.quick.begin),
+            ("F1", self.help),
             ("Ctrl+L", self.signals),
             ("Ctrl+K", self.find_lab),
             ("Ctrl+Shift+L", self.toggle_theme),
@@ -281,10 +356,29 @@ class Window(QMainWindow):
         if start_demo:
             QTimer.singleShot(0, self.all_cases)
 
+    def help(self, page="start"):
+        from .guide import Guide
+
+        if self.quick.hasFocus():
+            self.quick.dismiss()
+        if self.guide is None:
+            self.guide = Guide(self)
+            self.guide.lookup.connect(self.help_lookup)
+        self.guide.show_page(page)
+        self.guide.showNormal()
+        self.guide.raise_()
+        self.guide.activateWindow()
+
+    def help_lookup(self, word):
+        self.guide.hide()
+        self.activateWindow()
+        QTimer.singleShot(0, lambda: self.quick.begin(word))
+
     def toggle_theme(self):
         app = QApplication.instance()
         theme(app, not app.dark)
         set_glyph(self.theme_switch, "light" if app.dark else "dark")
+        self.quick.recolor()
         self.nav.recolor()
         self.result.recolor()
         self.message("已切换为深色主题" if app.dark else "已切换为浅色主题")
@@ -312,7 +406,13 @@ class Window(QMainWindow):
 
     def adapt_layout(self):
         w = self.width()
-        self.brand.setVisible(w >= 940)
+        compact = w < 1000
+        pad = 8 if compact else 12 if w < 1400 else 16
+        self.top.layout().setSpacing(2 if compact else 5 if w < 1400 else 8)
+        self.top.layout().setContentsMargins(pad, 10, pad, 10)
+        self.brand.setVisible(w >= 1110)
+        self.quick.setFixedWidth(max(117, min(235, w // 7 + (12 if w >= 1000 else 4))))
+        self.help_button.setIconSize(self.tools.iconSize() if not compact else QSize(0, 0))
         self.local.setVisible(w >= 1050)
         for b, text in (
             (self.open_button, "打开"),
@@ -320,9 +420,9 @@ class Window(QMainWindow):
             (self.projects, "工程"),
             (self.export_button, "导出"),
         ):
-            b.setText(text if w >= 1110 else "")
-        self.tools.setText("分析工具" if w >= 980 else "")
-        self.lab_button.setText("信号与电路" if w >= 1200 else "信号" if w >= 820 else "")
+            b.setText(text if w >= 1250 else "")
+        self.tools.setText("分析工具" if w >= 1040 else "")
+        self.lab_button.setText("信号与电路" if w >= 1340 else "信号" if w >= 880 else "")
         self.bar.full.setChecked(self.focus_mode)
         for key, widget in self.docks.items():
             show = self.dock_state[key]
@@ -333,6 +433,7 @@ class Window(QMainWindow):
             if self.focus_mode:
                 show = False
             widget.setVisible(show)
+        self.quick.reposition()
         self.view.update()
 
     def resizeEvent(self, event):
@@ -377,6 +478,7 @@ class Window(QMainWindow):
         self.message(
             "已打开本地板图，请核对端子、电压与负载电流" if b.source else "滚轮缩放，按住拖动，单击查看网络"
         )
+        self.quick.reload()
         self.imported.emit()
 
     def title(self):
@@ -414,6 +516,7 @@ class Window(QMainWindow):
             )
         self.editor.readings.set_run(r if valid else None)
         self.bar.sync(self.view.kind, r if valid else None)
+        self.quick.reload()
 
     def mode(self, key):
         self.view.set_field(key)
@@ -496,7 +599,7 @@ class Window(QMainWindow):
         if self.job or self.reader:
             self.message("请先停止当前计算或等待导入完成")
             return
-        name, _ = QFileDialog.getOpenFileName(self, "打开板图、仿真工程、网表或网络文件", "", FORMATS)
+        name, _ = QFileDialog.getOpenFileName(self, "打开板图、工程、信号实验、网表或网络文件", "", FORMATS)
         if name:
             self.open_file(name)
 
@@ -528,9 +631,16 @@ class Window(QMainWindow):
     def open_file(self, path, design=None, key=None):
         if self.job or self.reader:
             return
-        if not design and is_lab_file(path) and not Path(path).is_dir():
-            self.signals(Path(path))
+        try:
+            if not design and open_as_lab(path):
+                self.signals(Path(path))
+                return
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, "无法打开文件", str(exc))
             return
+        self._open_board(path, design, key)
+
+    def _open_board(self, path, design=None, key=None):
         if not design and not self.confirm_saved():
             return
         self.reader = Reader(self, path, design, key)
@@ -542,9 +652,16 @@ class Window(QMainWindow):
         self.reader.start()
 
     def read_error(self, text):
+        if self.reader.source.suffix.lower() == ".json":
+            text += "\n" + JSON_HINT + " 信号实验设置上限为 16 MiB。"
         self.reader = None
         self.set_busy(False)
         self.refresh()
+        if self.smoke:
+            if sys.stderr:
+                print(text, file=sys.stderr)
+            QApplication.exit(2)
+            return
         QMessageBox.warning(self, "无法导入板图", text)
 
     def received(self, data):
@@ -571,7 +688,10 @@ class Window(QMainWindow):
             event.acceptProposedAction()
 
     def dropEvent(self, event):
-        self.open_file(event.mimeData().urls()[0].toLocalFile())
+        urls = event.mimeData().urls()
+        if not self.job and not self.reader and urls and urls[0].isLocalFile():
+            event.acceptProposedAction()
+            self.open_file(urls[0].toLocalFile())
 
     def diagnostics(self):
         b = self.project.board
@@ -629,7 +749,7 @@ class Window(QMainWindow):
         if key is not None:
             self.signals(key)
 
-    def signals(self, key="step"):
+    def signals(self, key="step", *, tool=None):
         if isinstance(key, bool):
             key = "step"
         if self.reader or self.job:
@@ -637,7 +757,16 @@ class Window(QMainWindow):
             return
         from .lab import SignalLab
 
-        if isinstance(key, int):
+        if tool:
+            d = SignalLab(self, key, autorun=False)
+            if tool == "sweep":
+                action = d.sweep
+            elif tool == "routes":
+                action = d.route_dialog
+            else:
+                action = partial(d.from_board, tool)
+            QTimer.singleShot(0, d, action)
+        elif isinstance(key, int):
             d = SignalLab(self, autorun=False)
             d.reopen(key)
         elif isinstance(key, Path):
@@ -737,6 +866,7 @@ class Window(QMainWindow):
         set_glyph(self.all_button, "stop" if stopping else "play")
         self.all_button.style().unpolish(self.all_button)
         self.all_button.style().polish(self.all_button)
+        self.quick.reload()
 
     def start(self, indices):
         if self.job or self.reader:
@@ -848,19 +978,29 @@ class Window(QMainWindow):
             proc = self.job
             self.stop()
             proc.waitForFinished(3000)
+        if self.guide is not None:
+            self.guide.close()
         event.accept()
 
 
 def launch(file=None, smoke=None):
-    if file and is_lab_file(file) and not Path(file).is_dir():
-        from .lab import launch_lab
+    error = None
+    try:
+        if file and open_as_lab(file):
+            from .lab import launch_lab
 
-        return launch_lab(file, smoke=smoke)
+            return launch_lab(file, smoke=smoke)
+    except (OSError, ValueError, TypeError, AttributeError, IndexError, KeyError, OverflowError) as exc:
+        if Path(file).suffix.lower() != ".json":
+            raise
+        error = f"无法打开 JSON 文件。\n{exc}"
+        if smoke:
+            raise DesignError(error) from exc
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("Simulform")
     app.setApplicationVersion(__version__)
     theme(app)
-    window = Window(not file)
+    window = Window(not file, smoke=bool(smoke))
     window.show()
     if smoke:
 
@@ -875,6 +1015,8 @@ def launch(file=None, smoke=None):
         if file:
             window.imported.connect(window.all_cases)
         QTimer.singleShot(240000, lambda: app.exit(3))
-    if file:
-        window.open_file(file)
+    if error:
+        QMessageBox.warning(window, "无法打开文件", error)
+    elif file:
+        window._open_board(file)
     return app.exec()

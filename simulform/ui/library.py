@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,6 +13,7 @@ from PySide6.QtWidgets import QDialog, QLineEdit, QListWidget, QListWidgetItem, 
 from ..signals.lab import EXAMPLES, MODELS
 from ..signals.route import TARGETS
 from .palette import colors
+from .search import ranked
 from .style import btn, divider, glyph, icon, label, layout, pane, row
 from .workspace import ElidedLabel
 
@@ -54,8 +54,50 @@ SYMBOLS = {
 }
 
 
-def normalized(text):
-    return "".join(ch for ch in unicodedata.normalize("NFKC", text).casefold() if ch.isalnum())
+# Alternate spellings shared by the experiment picker and the home search.
+ALIASES = {
+    "step": ("充电", "阶跃", "RC charge", "chong dian"),
+    "discharge": ("放电", "RC discharge", "fang dian"),
+    "lowpass": ("低通滤波器", "RC 低通", "low pass", "bode", "波特图", "di tong"),
+    "divider": ("分压器", "voltage divider", "fen ya"),
+    "dc": ("直流信号", "zhi liu"),
+    "sine": ("正弦波", "sin", "zheng xian"),
+    "square": ("矩形波", "fang bo"),
+    "triangle": ("san jiao bo",),
+    "pulse": ("脉冲", "mai chong"),
+    "pwl": ("任意波形", "分段线性", "csv", "采样点"),
+    "rlc": ("谐振", "ringing", "zhen ling"),
+    "diode": ("限幅", "er ji guan"),
+    "opamp": ("运算放大器", "放大器", "yun fang"),
+    "mos": ("mosfet", "场效应管"),
+    "pwm": ("半桥", "电机", "脉宽调制", "dian ji"),
+    "threephase": ("spwm", "三相电机", "电机控制", "san xiang"),
+    "adc": ("模数转换", "模数采样", "cai yang"),
+    "uart": ("串口", "异步串行", "usart", "serial", "chuan kou"),
+    "spi": ("串行外设接口", "spi总线", "mosi", "sck", "cpol", "cpha"),
+    "i2c": ("iic", "i²c", "开漏", "上拉", "sda", "scl", "shang la"),
+    "rs485": ("485", "rs 485"),
+    "can": ("canbus", "can 总线"),
+    "stm32f407": ("stm32", "f407", "stm32f4"),
+    "fe310": ("sifive", "hifive"),
+    "esp32c3": ("esp32 c3",),
+    "esp32": ("xtensa",),
+    "pair": ("双芯片", "联调", "联合仿真", "双向反馈", "shuang xin pian"),
+    "tdr": ("时域反射", "反射", "fan she"),
+    "xtalk": ("串扰", "串音", "crosstalk", "chuan rao"),
+    "skew": ("差分", "时延差", "differential", "cha fen"),
+    "eye": ("眼图", "高速眼图", "nrz", "eye diagram", "yan tu"),
+    "usb": ("usb hs", "usb2"),
+    "ethernet": ("以太网", "千兆", "1000base-x", "yi tai wang"),
+    "ddr": ("ddr4", "内存"),
+    "pcie": ("pci express",),
+    "touchstone": ("s 参数", "s11", "s21", "s1p", "s2p", "smith", "史密斯图", "散射参数"),
+    "rfline": ("射频走线", "传输线", "双端口"),
+    "rfmatch": ("阻抗匹配", "匹配网络", "pi pei"),
+    "dipole": ("天线", "antenna", "偶极子", "tian xian"),
+    "array": ("天线阵列", "阵列天线", "相控阵", "zhen lie"),
+    "patch": ("贴片天线", "微带天线", "tie pian"),
+}
 
 
 @dataclass
@@ -67,11 +109,15 @@ class Entry:
     fields: str
     tags: str
 
-    def matches(self, words):
-        full = normalized(
-            " ".join(map(str, (self.key, self.group, self.title, self.summary, self.fields, self.tags)))
-        )
-        return all(normalized(w) in full for w in words)
+    @property
+    def aliases(self):
+        if isinstance(self.key, int):
+            return (self.group, self.tags)
+        return (self.key, self.group, *ALIASES.get(self.key, ()))
+
+    @property
+    def detail(self):
+        return f"{self.fields} {self.tags} {self.summary}"
 
 
 def catalog(saved):
@@ -297,8 +343,8 @@ class Library(QDialog):
 
     def refresh(self):
         group = self.groups.currentItem().text() if self.groups.currentRow() > 0 else None
-        terms = self.query.text().split()
-        self.matches = [e for e in self.source if (not group or group == e.group) and e.matches(terms)]
+        entries = (e for e in self.source if not group or group == e.group)
+        self.matches = ranked(self.query.text(), entries)
         self.count.setText(f"{len(self.matches)} 项")
         self.items.clear()
         for e in self.matches:
