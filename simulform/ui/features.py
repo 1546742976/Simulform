@@ -314,11 +314,88 @@ def features(w, samples, *, include_lab=True):
 
     _board(add, w)
     _wave_controls(add, w)
+    _pad_controls(add, w)
     _settings(add, w)
     _experiments(add, w, samples)
     if include_lab:
         entries.extend(home_lab_features(w, busy))
     return entries
+
+
+def _pad_controls(add, w):
+    ports = w.ports
+    group = "焊盘激励"
+    blocked = BUSY if w.reader else ""
+    add(
+        "焊盘激励示例",
+        "示例",
+        partial(w.open_example, "SF-01-pad-signals.sform"),
+        "scope",
+        "打开带信号源、RC 负载和沿线测点的 SF-01，直接调节频率。",
+        ("打开焊盘激励示例", "实时波形示例", "信号源演示", "信号源与负载示例"),
+    )
+    for role, name, icon, key, aliases in (
+        ("source", "信号源", "power", "Shift", ("激励", "信号发生器", "signal generator", "xhy")),
+        ("load", "负载", "wire", "Ctrl", ("终端负载", "接负载", "焊盘负载", "load")),
+    ):
+        add(
+            "添加" + name,
+            group,
+            partial(ports.begin, role),
+            icon,
+            f"点击 PCB 焊盘放置{name}。按 Esc 退出放置。",
+            (name, "放置" + name, "焊盘添加" + name, *aliases),
+            key + " + 单击",
+            blocked=blocked,
+        )
+        available = any(k == role for _, k, _ in ports.ports())
+        add(
+            "移除焊盘" + name,
+            group,
+            partial(ports.find_remove, role),
+            "trash",
+            "定位到移除按钮，点击后移除所选" + name + "。",
+            ("删除" + name, "移除" + name),
+            blocked=blocked or ("" if available else "请先在焊盘上添加" + name),
+        )
+    for role, key, title, aliases in (
+        ("source", "kind", "信号源类型", ("电压源", "电流源", "编辑信号源")),
+        ("source", "shape", "信号源波形", ("波形类型", "正弦波", "方波", "三角波", "锯齿波", "直流信号源")),
+        ("source", "frequency_hz", "信号源频率", ("频率", "信号频率", "frequency", "pin lv")),
+        ("source", "amplitude", "信号源幅值", ("幅度", "幅值", "峰值", "振幅", "amplitude")),
+        ("source", "duty_pct", "信号源占空比", ("占空比", "PWM 占空比", "duty", "duty cycle")),
+        ("source", "points", "自定义波形关键点", ("自定义波形", "任意波形", "分段波形", "PWL")),
+        ("source", "offset", "信号源偏置", ("偏置", "偏移电压", "直流偏置", "offset")),
+        ("source", "phase_deg", "信号源相位", ("相位", "相移", "phase")),
+        ("source", "edge_s", "信号源边沿时间", ("波形上升时间", "下降时间", "回扫时间", "edge")),
+        ("source", "resistance_ohm", "信号源内阻", ("输出阻抗", "并联内阻", "串联内阻")),
+        ("source", "reference", "信号源回流网络", ("信号源参考地", "回流网络", "独立理想地")),
+        ("load", "kind", "焊盘负载类型", ("调整负载", "RC 并联", "RL 串联", "编辑负载")),
+        ("load", "resistance_ohm", "焊盘负载电阻", ("终端电阻", "电阻负载", "纯电阻")),
+        ("load", "capacitance_f", "焊盘负载电容", ("容性负载", "电容负载")),
+        ("load", "inductance_h", "焊盘负载电感", ("感性负载", "电感负载")),
+        ("load", "current_a", "焊盘恒流负载", ("恒流吸收", "恒流值", "恒流负载电流")),
+    ):
+        add(
+            title,
+            group,
+            partial(ports.edit_field, role, key),
+            "tune",
+            "定位相关参数。尚未放置时先点选焊盘，修改后自动更新波形。",
+            aliases,
+            blocked=blocked,
+        )
+    for pad, role, item in ports.ports():
+        name = "信号源" if role == "source" else "负载"
+        add(
+            f"{pad.name} · {name}",
+            group,
+            partial(ports.open_port, pad, role),
+            "power" if role == "source" else "wire",
+            f"{pad.net}   {item.summary()}",
+            (f"{pad.net} {name}", f"编辑 {pad.name} {name}"),
+            blocked=blocked,
+        )
 
 
 def _wave_controls(add, w):

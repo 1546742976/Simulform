@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 from PySide6.QtCore import QRectF, QSignalBlocker, QSize, Qt, Signal
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableWidget, QTableWidgetItem
 
 from ..signals.report import PALETTE, engineering
@@ -45,16 +46,30 @@ class LinkedPlot(Scope):
     def area(self):
         return QRectF(71, 22, self.width() - 92, max(48, self.height() - 56))
 
-    def display(self, traces, *, preserve=True):
+    def display(self, traces, *, preserve=True, adapt=False, focus=None):
         cursors = list(self.cursors)
         active = self.active
         old = self.capture
         bounds = self.start, self.stop
-        self.set_capture(Overlay(traces) if traces else None)
+        overlay = Overlay(traces) if traces else None
+        if overlay and focus is not None:
+            overlay.info["focus"] = focus
+        self.set_capture(overlay)
         if traces and old and preserve:
+            if adapt and focus and not old.info.get("focus"):
+                self.fit_tracks()
+                return
+            automatic = old.info.get("focus") == cursors
+            if adapt and old.x[-1] > old.x[0] and self.stop > self.start:
+                # The span is four periods. Keep the user's zoom and cursor phases
+                # on the same parts of those cycles after a frequency adjustment.
+                ratio = (self.stop - self.start) / (old.x[-1] - old.x[0])
+                bounds = tuple(self.start + (b - old.x[0]) * ratio for b in bounds)
+                cursors = [self.start + (c - old.x[0]) * ratio for c in cursors]
             if bounds != (old.x[0], old.x[-1]) and self.start < bounds[1] and bounds[0] < self.stop:
                 self.window(*bounds)
-            self.cursors = [max(self.start, min(float(c), self.stop)) for c in cursors]
+            if not (automatic and focus):
+                self.cursors = [max(self.start, min(float(c), self.stop)) for c in cursors]
             self.active = active
             self.cursorMoved.emit()
         self.fit_tracks()
@@ -107,6 +122,7 @@ class PointTable(QTableWidget):
         header.setSectionResizeMode(1, QHeaderView.Stretch)
         self.ids = []
         self.contents = {}
+        self._cursors = None
         self.currentCellChanged.connect(self.select_point)
         self.cellClicked.connect(self.action)
         self.cellDoubleClicked.connect(self.center_point)
@@ -144,12 +160,22 @@ class PointTable(QTableWidget):
         super().resizeEvent(event)
         width = self.viewport().width()
         self.setColumnHidden(5, width < 534)
-        self.setColumnHidden(4, width < 425)
-        self.setColumnWidth(0, 46)
-        self.setColumnWidth(2, max(82, min(150, width // 5)))
-        self.setColumnWidth(6, 31)
+        self.setColumnHidden(4, width < 378)
+        narrow = width < 425
+        self.setColumnWidth(0, 43 if narrow else 46)
+        self.setColumnWidth(2, max(78 if narrow else 82, min(150, width // 5)))
+        self.setColumnWidth(6, 27 if narrow else 31)
         for i in (3, 4, 5):
-            self.setColumnWidth(i, max(92, min(121, width // 6)))
+            self.setColumnWidth(i, max(82 if narrow else 92, min(121, width // 6)))
+        if self.contents and self._cursors:
+            self.update_values(self._cursors)
+        for row in range(self.rowCount()):
+            if item := self.item(row, 2):
+                self._channel_icon(item)
+
+    def _channel_icon(self, item):
+        # Give the channel name priority on narrow screens.
+        item.setIcon(icon("chevron") if self.columnWidth(2) >= 92 else QIcon())
 
     def populate(self, points, active, hidden):
         with QSignalBlocker(self):
@@ -205,7 +231,7 @@ class PointTable(QTableWidget):
             if busy and not reading:
                 text = "计算中"
             item = self.item(row, 2)
-            item.setIcon(icon("chevron"))
+            self._channel_icon(item)
             item.setText(text)
             item.setToolTip(
                 "\n".join(
@@ -222,11 +248,21 @@ class PointTable(QTableWidget):
             )
 
     def update_values(self, cursors):
+        self._cursors = tuple(cursors)
+        metrics = self.fontMetrics()
         for row, n in enumerate(self.ids):
             curve = self.contents.get(n)
             a, b = (curve.at(x) for x in cursors) if curve else (None, None)
             delta = b - a if a is not None and b is not None else None
             for col, value in enumerate((a, b, delta), 3):
                 cell = self.item(row, col)
-                cell.setText(engineering(value, curve.unit, 7) if curve else "—")
+                text = "—"
+                if curve:
+                    # Table padding, Qt's text margins and a possible focus border.
+                    room = self.columnWidth(col) - 16
+                    for digits in range(7, 2, -1):
+                        text = engineering(value, curve.unit, digits)
+                        if metrics.horizontalAdvance(text) <= room:
+                            break
+                cell.setText(text)
                 cell.setToolTip(engineering(value, curve.unit, 9) if curve else "当前没有可用波形")

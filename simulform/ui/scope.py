@@ -513,7 +513,7 @@ class Scope(ProbeSurface):
             heading = f"{'AB'[self.active]}    {engineering(axis, cap.x_unit, 8)}   ·   {kind}"
             self.draw_probe(
                 p,
-                QRectF(self.rect()),
+                QRectF(self.rect()).adjusted(0, 17, 0, -18),
                 QPointF(self.sx(cur), py),
                 heading,
                 name,

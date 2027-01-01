@@ -142,6 +142,7 @@ class BoardWaves(QFrame):
         self.job = None
         self.generation = 0
         self.queued = False
+        self.pending_edit = False
         self.timer = QTimer(self, singleShot=True)
         self.timer.setInterval(62)
         self.timer.timeout.connect(self.launch)
@@ -219,6 +220,20 @@ class BoardWaves(QFrame):
         self.hint = ElidedLabel()
         self.hint.setAccessibleName("当前测点来源与计算说明")
         bottom.addWidget(self.hint, 1)
+        self.port_buttons = {}
+        for role, title, symbol, key in (
+            ("source", "信号源", "power", "Shift"),
+            ("load", "负载", "wire", "Ctrl"),
+        ):
+            button = btn(
+                title,
+                symbol,
+                lambda r=role: self.owner.ports.use_point(r),
+                "mini",
+                f"在所选焊盘添加或编辑{title}    {key} + 单击焊盘",
+            )
+            self.port_buttons[role] = button
+            bottom.addWidget(button)
         self.info = btn("参数", "info", self.details, "mini", "查看测点参数与波形依据")
         self.clear_button = btn("清空", "trash", self.clear, "mini", "移除全部波形测点")
         bottom.addWidget(self.info)
@@ -232,6 +247,8 @@ class BoardWaves(QFrame):
             self.auto_open = visible
         if visible and self.owner.editor.picking:
             self.owner.editor.cancel_pick()
+        if not visible and self.owner.ports.active:
+            self.owner.ports.close_editor()
         changed = self.isHidden() == visible
         self.setVisible(visible)
         self.owner.view.set_wave_mode(visible)
@@ -242,7 +259,7 @@ class BoardWaves(QFrame):
             self.markers()
             if changed:
                 self.sync()
-                if self.points.keys() - self.readings.keys() and not self.queued:
+                if (self.pending_edit or self.points.keys() - self.readings.keys()) and not self.queued:
                     self.schedule()
         else:
             self.cancel()
@@ -286,6 +303,8 @@ class BoardWaves(QFrame):
         with QSignalBlocker(self.source):
             self.source.clear()
             self.source.addItem("自动匹配", "auto")
+            if self.owner.ports.groups:
+                self.source.addItem("焊盘激励", "pads")
             self.source.addItem("供电阶跃", "power")
             self.source.addItem("线路测试阶跃", "line")
             for s in named_sources(self.project, self.live):
@@ -306,8 +325,18 @@ class BoardWaves(QFrame):
                 self.add(pad, self.project.board.terminal_layer(pad), pad.pos, refresh=False)
         self.recompute()
 
-    def change_source(self, *args):
-        self.channels.clear()
+    def change_source(self, *args, keep_ports=False):
+        self.pending_edit = False
+        if keep_ports and self.source.currentData() in ("auto", "pads"):
+            # A new DC result changes the board overlays, not the choice of
+            # voltage/current at each independently driven terminal.
+            self.channels = {
+                n: name
+                for n, name in self.channels.items()
+                if n in self.points and self.points[n].obj.net in self.owner.ports.groups
+            }
+        else:
+            self.channels.clear()
         self.manual.clear()
         self.readings.clear()
         self.draw(preserve=False)
@@ -315,7 +344,24 @@ class BoardWaves(QFrame):
 
     def recompute(self):
         self.session = Session()
-        self.change_source()
+        self.change_source(keep_ports=True)
+
+    def ports_edited(self, net, *, structural=False):
+        """Coalesce slider/text changes without rebuilding the board or losing the cursors."""
+        previous = self.source.currentData()
+        if structural or previous not in ("auto", "pads"):
+            self.fill_sources("pads" if previous == "pads" else "auto")
+        if self.source.currentData() != previous:
+            self.change_source()
+            return
+        for n, spot in self.points.items():
+            if spot.obj.net == net:
+                self.manual.pop(n, None)
+        self.pending_edit = bool(self.points)
+        if structural:
+            self.draw()
+            self.owner.quick.reload()
+        self.schedule()
 
     def cancel(self):
         self.timer.stop()
@@ -332,7 +378,7 @@ class BoardWaves(QFrame):
         self.cancel()
         if self.points and not self.isHidden():
             self.queued = True
-            self.timer.start()
+            self.timer.start(105 if self.pending_edit else 62)
         self.refresh_status()
 
     def launch(self):
@@ -349,7 +395,13 @@ class BoardWaves(QFrame):
         job.deleteLater()
         if self.generation == job.number:
             self.readings = job.results
-            self.draw()
+            for n, channel in list(self.channels.items()):
+                reading = self.readings.get(n)
+                if reading and not reading.selected(channel):
+                    self.channels.pop(n, None)
+            adapting = self.pending_edit
+            self.pending_edit = False
+            self.draw(adapt=adapting)
             self.owner.quick.reload()
             self.updated.emit()
         if self.queued and not self.timer.isActive():
@@ -364,6 +416,7 @@ class BoardWaves(QFrame):
                 return
             self.show_split(True, manual=False)
         self.add(obj, layer, xy)
+        self.owner.ports.follow(obj)
         if opening:
             self.owner.view.reveal_wave_marker()
 
@@ -398,13 +451,16 @@ class BoardWaves(QFrame):
         self.hidden.discard(number)
         if self.active == number:
             self.active = next(reversed(self.points), None)
+        if not self.points:
+            self.pending_edit = False
         self.draw()
-        if self.points.keys() - self.readings.keys():
+        if self.pending_edit or self.points.keys() - self.readings.keys():
             self.schedule()
         self.owner.quick.reload()
 
     def clear(self):
         self.cancel()
+        self.pending_edit = False
         self.active = None
         self.points.clear()
         self.readings.clear()
@@ -422,13 +478,12 @@ class BoardWaves(QFrame):
 
     def markers(self):
         if not self.isHidden():
-            self.owner.view.set_wave_markers(
-                [
-                    (n, spot.xy, spot.layer, tint(n), self.active == n)
-                    for n, spot in self.points.items()
-                    if n not in self.hidden
-                ]
-            )
+            marks = [
+                (n, spot.xy, spot.layer, tint(n), self.active == n)
+                for n, spot in self.points.items()
+                if n not in self.hidden
+            ]
+            self.owner.view.set_wave_markers(marks, self.owner.ports.markers(self.points, marks))
 
     def locate(self, number):
         if number not in self.points:
@@ -522,7 +577,7 @@ class BoardWaves(QFrame):
             self.legend_line.addWidget(tag, 1)
         return traces
 
-    def draw(self, *, preserve=True):
+    def draw(self, *, preserve=True, adapt=False):
         self.markers()
         self.table.populate(self.points, self.active, self.hidden)
         found = {n: c for n in self.points if (c := self.curve(n))}
@@ -540,7 +595,18 @@ class BoardWaves(QFrame):
         else:
             self.pair = None
         self.compare.setChecked(bool(self.pair))
-        self.scope.display(traces, preserve=preserve)
+        focus = next(
+            (
+                self.readings[n].capture.info["focus"]
+                for n in found
+                if n not in self.hidden
+                and n not in self.manual
+                and self.readings[n].capture
+                and self.readings[n].capture.info.get("model") == "pad_signals"
+            ),
+            None,
+        )
+        self.scope.display(traces, preserve=preserve, adapt=adapt, focus=focus)
         self.refresh_status()
         self.update_cursors()
         self.fit_rows()
@@ -564,17 +630,28 @@ class BoardWaves(QFrame):
         self.hint.setToolTip(text)
 
     def refresh_status(self):
+        self.owner.ports.response()
         n = self.active
         has_point = n in self.points
+        has_pad = has_point and isinstance(self.points[n].obj, Pad)
+        for button in self.port_buttons.values():
+            button.setVisible(has_pad)
         self.clear_button.setEnabled(has_point)
         self.info.setEnabled(has_point)
         self.tracks.setEnabled(bool(self.scope.selected) or self.scope.separate)
         self.title.setText(f"波形 · {len(self.points)}" if has_point else "联动波形")
         self.scope.pending = "点击板上的焊盘或走线，添加测点"
-        if self.preview:
+        if self.owner.view.port_mode:
+            role = "信号源" if self.owner.view.port_mode == "source" else "负载"
+            self.scope.pending = f"点击焊盘放置{role}，按 Esc 取消"
+            self.message(self.scope.pending)
+        elif self.pending_edit and self.points:
+            self.message("更新中 · 暂显上次读数" if self.scope.capture else "正在计算焊盘激励…")
+            self.scope.pending = "正在计算焊盘激励…"
+        elif self.preview:
             self.message("实验预览 · 尚未绑定位置。点击板图后，从下方「通道」手动对照。")
         elif not has_point:
-            self.message("可同时比较 8 个测点，编号与板图颜色对应")
+            self.message("右键焊盘添加信号源或负载，可同时比较 8 个测点")
         elif self.queued or self.job and self.job.number == self.generation:
             self.message("正在计算测点波形…")
             self.scope.pending = "正在计算波形…"
@@ -607,9 +684,11 @@ class BoardWaves(QFrame):
         self.logo.setVisible(self.width() >= 525)
         self.title.setVisible(self.width() >= 408)
         self.tracks.setText("分轨" if self.width() >= 455 else "")
-        self.compare.setVisible(self.width() >= 520 and len(self.points) >= 2)
+        self.compare.setVisible(self.width() >= 455 and len(self.points) >= 2)
         self.tools.setText("工具" if self.width() >= 384 else "")
         self.clear_button.setText("清空" if self.width() >= 405 else "")
+        self.port_buttons["source"].setText("信号源" if self.width() >= 424 else "")
+        self.port_buttons["load"].setText("负载" if self.width() >= 424 else "")
         self.head.setFixedHeight(38)
         self.footer.setVisible(height >= 240)
         if self.active in self.table.ids:
@@ -638,7 +717,7 @@ class BoardWaves(QFrame):
                 action.setCheckable(True)
                 action.setChecked(c is curve)
                 action.setToolTip(c.detail)
-            if reading.capture and self.source.currentData() not in ("auto", "power", "line"):
+            if reading.capture and self.source.currentData() not in ("auto", "power", "line", "pads"):
                 manual_menu = menu.addMenu("手动对照其他通道")
                 for key, unit in reading.capture.units.items():
                     action = manual_menu.addAction(
@@ -683,6 +762,9 @@ class BoardWaves(QFrame):
     def populate_menu(self):
         menu = self.tools_menu
         menu.clear()
+        ports = menu.addMenu("焊盘信号源与负载")
+        self.owner.ports.populate(ports)
+        menu.addSeparator()
         menu.addAction("复位缩放与双游标", self.scope.fit).setEnabled(bool(self.scope.capture))
         menu.addAction("测点通道…", self.channel_menu).setEnabled(bool(self.points))
         menu.addAction("测点差值…", self.difference_menu).setEnabled(len(self.points) >= 2)
@@ -753,6 +835,11 @@ class BoardWaves(QFrame):
             else:
                 lines.extend((reading.reason, "可在来源框选择已运行的实验，点「通道」手动对照。"))
             info = reading.capture.info if reading.capture else {}
+            if info.get("model") == "pad_signals":
+                connections = info["connections"]
+                lines.extend(connections[:5])
+                if len(connections) > 5:
+                    lines.append(f"另有 {len(connections) - 5} 个负载，可在焊盘信号源与负载菜单中查看。")
             if power := info.get("power_probe"):
                 lines.append(
                     "每个负载的去耦电容 "
@@ -769,7 +856,7 @@ class BoardWaves(QFrame):
                 )
             for key in ("notes", "warnings"):
                 if isinstance(info.get(key), list):
-                    lines.extend(str(note) for note in info[key][:3] if str(note) not in lines)
+                    lines.extend(str(note) for note in info[key][:6] if str(note) not in lines)
         if len({r.title for r in self.readings.values() if r.curves}) > 1:
             lines.append("不同实验按各自的仿真时间对齐，激励独立。未采样处不外推。")
         dialog = QMessageBox(self)
@@ -781,6 +868,9 @@ class BoardWaves(QFrame):
         dialog.deleteLater()
 
     def export(self):
+        if self.pending_edit:
+            self.message("正在更新焊盘波形，请在更新完成后导出")
+            return
         dest, _ = QFileDialog.getSaveFileName(
             self, "导出板图与测点波形", "Simulform-probes.png", "PNG (*.png)"
         )

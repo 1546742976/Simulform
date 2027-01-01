@@ -39,6 +39,7 @@ from .exports import new_folder, output_file, write_png
 from .features import features
 from .inspector import CaseStrip
 from .locations import BoardLocations
+from .pad_controls import PadControls
 from .panels import Navigator, ResultsPane
 from .quickfind import QuickFind
 from .style import btn, divider, icon, label, layout, pane, row, set_glyph, state, theme
@@ -215,6 +216,7 @@ class Window(QMainWindow):
         pm.addSeparator()
         pm.addAction("打开双路供电演示板", lambda: self.sample("demo"))
         pm.addAction("打开双线压降基准板", lambda: self.sample("reference"))
+        pm.addAction("打开焊盘激励示例", lambda: self.open_example("SF-01-pad-signals.sform"))
         examples = pm.addMenu("信号与天线示例")
         for title, path in SAMPLES.items():
             examples.addAction(title, lambda checked=False, name=path: self.open_example(name))
@@ -314,6 +316,9 @@ class Window(QMainWindow):
         self.flip_button = self.bar.flip
         self.deck = BoardSplit(self)
         self.waves = self.deck.waves
+        self.ports = PadControls(self)
+        self.tools_menu.addSeparator()
+        self.tools_menu.addMenu(self.ports.menu)
         v.addWidget(self.deck, 1)
         self.hint = ElidedLabel()
         self.hint.setText("点焊盘或走线查看波形，滚轮缩放，按住拖动")
@@ -401,6 +406,10 @@ class Window(QMainWindow):
 
     def toggle_dock(self, name):
         show = self.docks[name].isHidden()
+        if self.view.port_mode:
+            self.ports.cancel_pick()
+        if self.ports.active:
+            self.ports.close_editor()
         if self.focus_mode:
             self.focus_mode = False
         self.dock_state[name] = show
@@ -449,6 +458,9 @@ class Window(QMainWindow):
 
     def adapt_layout(self):
         w = self.width()
+        editing = self.ports.active is not None and not self.focus_mode
+        if self.ports.editor:
+            self.ports.editor.setVisible(editing)
         compact = w < 1000
         pad = 9 if compact else 16
         self.top.layout().setSpacing(3 if compact else 7 if w < 1300 else 10)
@@ -472,13 +484,13 @@ class Window(QMainWindow):
                 )
             if w < 1020 and key in ("nav", "editor") and key != self.narrow_side:
                 show = False
-            if self.focus_mode:
+            if self.focus_mode or editing:
                 show = False
             widget.setVisible(show)
         if self.editor.isHidden() and self.editor.picking:
             self.editor.cancel_pick()
             self.message("已取消取点，单击板图查看参数")
-        self.strip.setVisible(self.editor.isHidden() and not self.focus_mode)
+        self.strip.setVisible(self.editor.isHidden() and not self.focus_mode and not editing)
         self.statusBar().setVisible(not self.focus_mode)
         self.bar.sync_panels(self.docks, self.focus_mode, self.compact_mode)
         self.quick.reposition()
@@ -493,8 +505,13 @@ class Window(QMainWindow):
         self.hint.setText(s)
 
     def escape(self):
-        if self.view.probe_visible and not self.editor.picking:
+        if self.view.port_mode:
+            self.ports.cancel_pick()
+            self.message("已取消放置，现可单击焊盘查看波形")
+        elif self.view.probe_visible and not self.editor.picking:
             self.view.clear_probe()
+        elif self.ports.active and not self.job:
+            self.ports.close_editor()
         elif self.job:
             self.stop()
         else:
@@ -526,6 +543,7 @@ class Window(QMainWindow):
         self.view.set_board(b)
         self.nav.set_board(b)
         self.editor.load(project)
+        self.ports.install()
         self.waves.install()
         if self.compact_mode and b.source:
             self.dock_state["editor"] = None
@@ -533,13 +551,15 @@ class Window(QMainWindow):
             self.focus_mode = False
         self.adapt_layout()
         self.view_changed()
+        self.ports.restore_probes()
         self.result.tabs.setCurrentIndex(0)
         self.title()
         self.message(
             "已打开本地板图，请核对端子、电压与负载电流"
             if b.source
-            else "点焊盘或走线查看波形，滚轮缩放，按住拖动"
+            else "点焊盘查看波形，右键添加信号源或负载"
         )
+        self.ports.restore_editor()
         self.quick.reload()
         self.imported.emit()
 
@@ -661,6 +681,7 @@ class Window(QMainWindow):
                 return False
         try:
             path = output_file(path, ".sform", sources=(self.project.board.source,), append_unknown=True)
+            self.ports.save_probes()
             self.project.save(path)
             self.message("工程已保存  " + str(path))
             self.dirty = False
@@ -701,7 +722,8 @@ class Window(QMainWindow):
         # Saving a new experiment must not silently overwrite the bundled project.
         project.path = None
         self.install(project)
-        self.signals(0)
+        if not self.ports.groups:
+            self.signals(0)
 
     def open_file(self, path, design=None, key=None):
         if self.job or self.reader:
@@ -1043,7 +1065,7 @@ class Window(QMainWindow):
                 else:
                     self.results_page(self.result.compare)
             else:
-                self.message(f"已完成 {len(new)} 组工况    点焊盘或走线查看波形，Ctrl+4 切换同屏")
+                self.message(f"已完成 {len(new)} 组工况    点焊盘查看波形，右键添加信号源或负载")
         except (OSError, ValueError, KeyError) as e:
             self.message("未完成计算，请查看计算记录")
             self.errors[self.project.index] = str(e)
@@ -1106,11 +1128,35 @@ def launch(file=None, smoke=None):
             QTimer.singleShot(180, capture)
 
         def done(ok):
+            panel = window.waves
+            if file and window.ports.groups and panel.points:
+                driven = {
+                    n
+                    for n, spot in panel.points.items()
+                    if (group := window.ports.groups.get(spot.obj.net)) and group.drive
+                }
+
+                def pads_ready():
+                    save_screen(
+                        ok
+                        and all(
+                            (r := panel.readings.get(n))
+                            and r.curves
+                            and r.capture
+                            and r.capture.info.get("model") == "pad_signals"
+                            for n in driven
+                        )
+                    )
+
+                if panel.queued or panel.job:
+                    panel.updated.connect(pads_ready, Qt.SingleShotConnection)
+                else:
+                    pads_ready()
+                return
             if not ok or file:
                 save_screen(ok)
                 return
             # Exercise the packaged transient solver and both panes on the built-in board.
-            panel = window.waves
 
             def compare():
                 panel.choose_difference((1, 2))

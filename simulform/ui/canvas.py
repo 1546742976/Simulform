@@ -59,6 +59,7 @@ def linestring(points):
 class Canvas(QWidget):
     picked = Signal(object)
     wavePicked = Signal(object, int, object)
+    portRequested = Signal(object, int, str, object)
     info = Signal(str)
     zoomChanged = Signal(int)
     viewChanged = Signal()
@@ -84,6 +85,8 @@ class Canvas(QWidget):
         self.probe_enabled = True
         self.wave_mode = False
         self.wave_markers = []
+        self.port_markers = []
+        self.port_mode = ""
         self._probe_anchor = None
         self.probe = None
         self.probe_rect = QRectF()
@@ -96,6 +99,7 @@ class Canvas(QWidget):
     def set_board(self, board):
         self.clear_probe(forget=True)
         self.set_wave_markers([])
+        self.port_mode = ""
         self.board = board
         self.run = None
         self.kind = ""
@@ -328,14 +332,43 @@ class Canvas(QWidget):
         self.wave_mode = enabled
         if not enabled:
             self.wave_markers.clear()
+            self.port_markers.clear()
+            self.port_mode = ""
         elif self.has_probe and self._probe_anchor[2] and not isinstance(self._probe_anchor[2], Body):
             self.clear_probe()
         self.update()
 
-    def set_wave_markers(self, markers):
+    def set_wave_markers(self, markers, port_markers=()):
         """Replace all numbered markers. Positions are board coordinates in mm."""
         self.wave_markers = list(markers)
+        self.port_markers = list(port_markers)
         self.update()
+
+    def _port_request(self, event, role):
+        if not self._can_probe():
+            return False
+        point = self.xy(event.position())
+        pad, layer, exact = self._locate(point)
+        if (
+            exact
+            and isinstance(pad, Pad)
+            and (not pad.drill or pad.plated)
+            and (not self.kind or layer == self.layer)
+            and self.edge.contains(point)
+            and not self.cutouts.contains(point)
+            and self._wave_target(point, layer, pad)
+        ):
+            self.clear_probe(forget=True)
+            self.selected = pad
+            self.highlight = pad.net
+            self.picked.emit(pad)
+            self.portRequested.emit(pad, layer, role, event.globalPosition().toPoint())
+            self.update()
+            return True
+        if role != "menu":
+            self.info.emit("请点击有网络的焊盘，按 Esc 取消放置")
+            return True
+        return False
 
     def _wave_target(self, point, layer, obj):
         # A via or plated through hole can be selected at its centre. An
@@ -432,6 +465,8 @@ class Canvas(QWidget):
             self.drag_button = event.button()
             self.dragged = False
         elif event.button() == Qt.RightButton:
+            if self._port_request(event, "menu"):
+                return
             self.clear_probe(forget=True)
             self.highlight = ""
             self.selected = None
@@ -445,6 +480,14 @@ class Canvas(QWidget):
             and self.drag_button == event.button() == Qt.LeftButton
             and (event.position() - self.drag).manhattanLength() <= 3
         ):
+            request = self.port_mode or {
+                Qt.ShiftModifier: "source",
+                Qt.ControlModifier: "load",
+            }.get(event.modifiers())
+            if request and self._port_request(event, request):
+                self.drag = None
+                self.setCursor(Qt.CrossCursor)
+                return
             point = self.xy(event.position())
             obj, layer, exact = self._locate(point)
             self.clear_probe(forget=True)
@@ -541,7 +584,7 @@ class Canvas(QWidget):
             p.save()
             self.draw_labels(p, t)
             p.restore()
-            if not (self.wave_mode and self.wave_markers):
+            if not (self.wave_mode and (self.wave_markers or self.port_markers)):
                 self.annotations(p, t)
             legend = self._layer_caption(self.layer)
             p.setPen(Qt.NoPen)
@@ -568,9 +611,10 @@ class Canvas(QWidget):
                     Qt.AlignRight | Qt.AlignVCenter,
                     self.highlight,
                 )
-            if self.wave_mode and self.wave_markers:
+            if self.wave_mode and (self.wave_markers or self.port_markers):
                 caption = QRectF(8, 4, p.fontMetrics().horizontalAdvance(legend) + 35, 26)
-                paint_markers(p, self.rect(), t, self.visible, self.wave_markers, caption)
+                marks = self.port_markers or self.wave_markers
+                paint_markers(p, self.rect(), t, self.visible, marks, caption)
             self.probe_rect = self.probe_close = QRectF()
             if self.probe_visible:
                 point = t.map(self._probe_anchor[0])

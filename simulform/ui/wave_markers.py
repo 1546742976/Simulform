@@ -10,7 +10,7 @@ from PySide6.QtGui import QColor, QPen, qGray
 
 @dataclass(frozen=True)
 class Marker:
-    number: int
+    number: int | str
     anchor: QPointF
     badge: QRectF
     color: QColor
@@ -62,7 +62,7 @@ def layout_markers(bounds, transform, visible, markers, caption):
     safe = area.adjusted(5, 5, -5, -35)
     labels = []
     for number, anchor, tint, active in points:
-        width = max(22, len(str(number)) * 8 + 9)
+        width = max(22, len(str(number)) * 10 + 12)
         badge = _badge(anchor, width, safe, occupied)
         if badge is not None:
             occupied.append(badge.adjusted(-4, -4, 4, 4))
