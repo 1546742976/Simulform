@@ -15,13 +15,15 @@ def glyph(code, tint, size):
 
 
 class NavRow(QStyledItemDelegate):
+    layer_height = 30
+
     def __init__(self, parent, layer=False):
         super().__init__(parent)
         self.layer = layer
         self.eye_clicked = False
 
     def sizeHint(self, opt, index):
-        return QSize(125, 34 if self.layer else 30)
+        return QSize(125, self.layer_height if self.layer else 28)
 
     def editorEvent(self, event, model, opt, index):
         if self.layer and event.type() == QEvent.MouseButtonRelease:
@@ -47,7 +49,11 @@ class NavRow(QStyledItemDelegate):
         p.setBrush(QColor(c["mark" if selected else "hover" if hovered else "base"]))
         p.drawRoundedRect(r, 5, 5)
         mid = r.center().y()
-        x = r.left() + 9
+        x = r.left() + 10
+        if selected:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(c["teal"]))
+            p.drawRoundedRect(QRect(r.left(), mid - 8, 3, 17), 1, 1)
         font = opt.font
         font.setPixelSize(13)
         if self.layer:
@@ -55,28 +61,34 @@ class NavRow(QStyledItemDelegate):
             tint = index.data(Qt.UserRole)
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(tint))
-            p.drawRoundedRect(QRect(x, mid - 5, 12, 12), 3, 3)
+            p.drawRoundedRect(QRect(x, mid - 5, 11, 11), 3, 3)
             p.drawPixmap(
                 r.right() - 24,
                 mid - 7,
                 glyph("eye" if on else "eyeoff", c["teal" if on else "disabled"], 16),
             )
-            x += 23
+            x += 20
             right = 32
-            title = index.data(Qt.DisplayRole)
+            code, _, title = index.data(Qt.DisplayRole).partition("   ")
+            font.setPixelSize(11)
+            p.setFont(font)
+            p.setPen(QColor(c["markink" if selected else "quiet"]))
+            p.drawText(QRect(x, r.top(), 26, r.height()), Qt.AlignVCenter | Qt.AlignLeft, code)
+            font.setPixelSize(13)
+            x += 27
             color = "ink" if on else "muted"
         else:
             kind, _key = index.data(Qt.UserRole)
             count, code, tone = index.data(Qt.UserRole + 1)
             p.drawPixmap(x - 1, mid - 7, glyph(code, c[tone], 16))
-            x += 23
+            x += 22
             title = index.data(Qt.DisplayRole)
             right = 10
             if kind == "net":
-                right = 40
-                p.setPen(QColor(c["quiet"]))
-                font.setPixelSize(11)
+                p.setPen(QColor(c["markink" if selected else "quiet"]))
+                font.setPixelSize(12)
                 p.setFont(font)
+                right = 20 + p.fontMetrics().horizontalAdvance(str(count))
                 p.drawText(r.adjusted(0, 0, -10, 0), Qt.AlignVCenter | Qt.AlignRight, str(count))
                 font.setPixelSize(13)
             color = "ink"
@@ -89,9 +101,22 @@ class NavRow(QStyledItemDelegate):
         p.drawText(
             text,
             Qt.AlignVCenter | Qt.AlignLeft,
-            p.fontMetrics().elidedText(title, Qt.ElideRight, text.width()),
+            p.fontMetrics().elidedText(
+                title, Qt.ElideRight if self.layer else Qt.ElideMiddle, text.width()
+            ),
         )
         p.restore()
+
+
+class ActiveRow(QStyledItemDelegate):
+    """Keep the selected case distinct from hovered rows even when focus moves away."""
+
+    def paint(self, p, opt, index):
+        super().paint(p, opt, index)
+        if opt.state & QStyle.State_Selected:
+            r = opt.rect.adjusted(0, 3, 0, -3)
+            r.setWidth(3)
+            p.fillRect(r, QColor(colors()["teal"]))
 
 
 class DropRow(QStyledItemDelegate):
@@ -100,13 +125,13 @@ class DropRow(QStyledItemDelegate):
     def paint(self, p, opt, index):
         super().paint(p, opt, index)
         ratio = index.data(Qt.UserRole)
-        if ratio is None or ratio <= 0 or opt.rect.width() < 85:
+        if ratio is None or ratio <= 0 or opt.rect.width() < 48:
             return
         p.save()
-        r = opt.rect.adjusted(14, 0, -14, -3)
-        r.setTop(r.bottom() - 2)
+        r = opt.rect.adjusted(7, 0, -7, -2)
+        r.setTop(r.bottom() - 1)
         fg = QColor(colors()["teal"])
-        fg.setAlpha(168)
-        r.setWidth(max(2, round(r.width() * ratio)))
+        fg.setAlpha(186)
+        r.setLeft(r.right() + 1 - max(2, round(r.width() * ratio)))
         p.fillRect(r, fg)
         p.restore()
