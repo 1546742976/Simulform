@@ -20,6 +20,7 @@ def test_compact_board_window_and_dialog_footers_fit(monkeypatch, width, height,
         monkeypatch.setattr(cls, "screen", lambda self: screen)
     window = Window(start_demo=False)
     window.show()
+    window.bar.layout_action.trigger()
     app.processEvents()
     try:
         # Leave room for a native title bar and window borders.

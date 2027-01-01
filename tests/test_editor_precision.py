@@ -34,6 +34,8 @@ def window(app, tmp_path):
     w.resize(990, 610)
     w.show()
     w.activateWindow()
+    if w.editor.isHidden():
+        w.bar.shortcuts["editor"].click()
     app.processEvents()
     yield w
     if w.job:

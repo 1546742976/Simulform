@@ -41,14 +41,37 @@ def _show_wiring(w, terminal=None):
         terminal.click()
 
 
-def _result(w, table):
-    w.result.tabs.setCurrentWidget(table)
-    _show_dock(w, "result", table)
+def _open_more(w, button):
+    """Only show the menu. Deleting a case or load requires a separate user choice."""
+    from PySide6.QtCore import QPoint
+
+    _show_dock(w, "editor", button)
+    button.menu().popup(button.mapToGlobal(QPoint(0, button.height())))
 
 
-def features(w, samples):
+def _layer(w, index):
+    _show_dock(w, "nav", w.nav.layers)
+    w.change_layer(index)
+
+
+def _point_at(w, aim):
+    _show_wiring(w)
+    aim.setFocus()
+    w.editor.scroll.ensureWidgetVisible(aim)
+    if not aim.isChecked():
+        aim.click()
+
+
+def _set_theme(w, dark):
+    from PySide6.QtWidgets import QApplication
+
+    if QApplication.instance().dark != dark:
+        w.toggle_theme()
+
+
+def features(w, samples, *, include_lab=True):
     """Rebuild on focus or state changes, never keeping an old project's experiment indices."""
-    from .library import SYMBOLS, catalog
+    from .labfeatures import home_lab_features
 
     view = w.view
     result = w.result
@@ -63,7 +86,7 @@ def features(w, samples):
             )
         )
 
-    # Keep the first few useful with an empty search. No delete, discard or stop actions here.
+    # Keep common operations first. Destructive commands only locate their controls.
     add(
         "使用帮助",
         "Help",
@@ -82,6 +105,7 @@ def features(w, samples):
         "选择立创 EDA、Altium、工程、网表或实验设置文件。",
         (
             "打开",
+            "打开设计、工程或实验",
             "导入",
             "立创",
             "嘉立创",
@@ -95,10 +119,16 @@ def features(w, samples):
             "PrjPcb",
             "epro",
             "epro2",
+            "epcb",
             "epcb2",
+            "eprj3",
+            "epru",
+            "zip",
             "sform",
             "json",
             "spice",
+            "cir",
+            "Touchstone 文件",
             "netlist",
             "open",
             "import",
@@ -131,14 +161,14 @@ def features(w, samples):
         "仿真",
         w.current,
         "play",
-        "计算右侧选中的一个工况。",
-        ("仿真", "开始", "求解", "计算", "run", "simulate", "yun xing", "fang zhen"),
+        "计算当前选中的一个工况。",
+        ("运行当前", "仿真", "开始", "求解", "计算", "run", "simulate", "yun xing", "fang zhen"),
         "F5",
     )
     add(
         "工况对比",
         "结果",
-        partial(_result, w, result.compare),
+        partial(w.results_page, result.compare),
         "compare",
         "打开对比表，点选行切换工况。",
         ("对比", "比较", "多工况", "电源电流", "compare", "gong kuang dui bi"),
@@ -176,7 +206,23 @@ def features(w, samples):
         w.components,
         "checkring",
         "查看求解器位置，运行基础或可选组件自检。",
-        ("组件", "引擎", "自检", "安装", "ngspice", "renode", "picsimlab", "openems", "engine", "zi jian"),
+        (
+            "组件",
+            "引擎",
+            "自检",
+            "基础自检",
+            "刷新组件",
+            "组件详情",
+            "安装",
+            "安装离线包",
+            "复制记录",
+            "ngspice",
+            "renode",
+            "picsimlab",
+            "openems",
+            "engine",
+            "zi jian",
+        ),
     )
     add(
         "信号与电路",
@@ -193,7 +239,20 @@ def features(w, samples):
         w.measurements,
         "probe",
         "导入实测读数，对照计算结果或校准。",
-        ("实测", "对照", "校准", "测量", "measurement", "calibrate", "ce liang"),
+        (
+            "实测",
+            "对照",
+            "校准",
+            "测量",
+            "导入测量 CSV",
+            "导出模板",
+            "读数对照",
+            "独立验证",
+            "导出对照表",
+            "measurement",
+            "calibrate",
+            "ce liang",
+        ),
         blocked=busy or no_results,
     )
     add(
@@ -242,20 +301,8 @@ def features(w, samples):
     _board(add, w)
     _settings(add, w)
     _experiments(add, w, samples)
-    for e in catalog(w.project.analysis.get("experiments")):
-        symbol = SYMBOLS.get(e.group, SYMBOLS["全部实验"])[0]
-        entries.append(
-            Feature(
-                e.title,
-                e.group,
-                partial(w.signals, e.key),
-                symbol,
-                e.summary,
-                e.aliases,
-                blocked=busy,
-                detail=e.detail,
-            )
-        )
+    if include_lab:
+        entries.extend(home_lab_features(w, busy))
     return entries
 
 
@@ -338,13 +385,47 @@ def _board(add, w):
         blocked="",
     )
     add("仅显示当前铜层", "板图", w.nav.one_layer, "layers", "隐藏其他铜层。", ("单层",), blocked="")
+    for i, layer in enumerate(w.project.board.layers):
+        add(
+            f"定位铜层 L{i + 1} · {layer.name}",
+            "板图",
+            partial(_layer, w, i),
+            "layers",
+            "打开图层与网络，定位到该铜层。按空格切换可见性。",
+            (f"L{i + 1}", f"第{i + 1}层", layer.name, "切换铜层", "图层可见性"),
+            blocked="",
+        )
+    add(
+        "重新显示板图读数",
+        "板图",
+        view.reopen_probe,
+        "probe",
+        "重新显示上次在板图上点选的读数。",
+        ("板图点查", "浮动读数", "点选读数", "板图探针", "读数卡片"),
+        blocked=(
+            "请先按 Esc 结束焊盘选取。"
+            if w.editor.picking
+            else ""
+            if view.has_probe
+            else "请先在板图上单击可读数的位置。"
+        ),
+    )
+    add(
+        "关闭板图读数",
+        "板图",
+        view.clear_probe,
+        "eyeoff",
+        "关闭当前板图读数浮窗。",
+        ("关闭浮卡", "隐藏读数", "关闭点查"),
+        blocked="" if view.probe_visible else "板图上没有显示读数浮窗。",
+    )
     add(
         "切换图层与网络面板",
         "视图",
         partial(w.toggle_dock, "nav"),
         "left",
         "显示或收起左侧导航栏。",
-        ("图层", "铜层", "左侧栏", "layers", "tu ceng"),
+        ("图层与网络", "图层", "铜层", "左侧栏", "layers", "tu ceng"),
         "Ctrl+1",
         blocked="",
     )
@@ -354,8 +435,26 @@ def _board(add, w):
         partial(w.toggle_dock, "result"),
         "bottom",
         "显示或收起下方结果表。",
-        ("结果", "底栏", "results"),
+        ("计算结果", "结果", "底栏", "results"),
         "Ctrl+2",
+        blocked="",
+    )
+    add(
+        "精简布局",
+        "视图",
+        partial(w.set_layout, True),
+        "tune",
+        "回到精简工作台，按需打开各面板。",
+        ("紧凑布局", "简洁布局", "compact", "layout"),
+        blocked="",
+    )
+    add(
+        "完整布局",
+        "视图",
+        partial(w.set_layout, False),
+        "tune",
+        "展开工作台面板。窄屏可切换左右侧栏。",
+        ("展开全部面板", "展开面板", "full layout"),
         blocked="",
     )
     add(
@@ -393,27 +492,31 @@ def _board(add, w):
         w.toggle_theme,
         "dark",
         "在浅色和深色外观之间切换。",
-        (
-            "主题",
-            "深色",
-            "浅色",
-            "暗色",
-            "深色模式",
-            "夜间模式",
-            "颜色",
-            "theme",
-            "dark",
-            "light",
-            "zhu ti",
-        ),
+        ("主题", "颜色", "theme", "zhu ti"),
         "Ctrl+Shift+L",
         blocked="",
     )
+    for dark, title, words in (
+        (True, "深色主题", ("深色", "暗色", "深色模式", "夜间模式", "dark")),
+        (False, "浅色主题", ("浅色", "浅色模式", "日间模式", "light")),
+    ):
+        add(
+            title,
+            "视图",
+            partial(_set_theme, w, dark),
+            "dark" if dark else "light",
+            "使用" + title + "。",
+            words,
+            blocked="",
+        )
 
 
 def _settings(add, w):
+    from .dialogs import board_fields
+
     editor = w.editor
     result = w.result
+    busy = BUSY if w.job or w.reader else ""
     add(
         "运行全部工况",
         "仿真",
@@ -453,7 +556,7 @@ def _settings(add, w):
         "展开电源与负载的正端、回流焊盘。",
         ("端子", "接线", "接线设置", "wiring"),
     )
-    for (role, side), (button, _) in editor.pin_widgets.items():
+    for (role, side), (button, aim) in editor.pin_widgets.items():
         title = button.accessibleName()
         add(
             title,
@@ -468,6 +571,45 @@ def _settings(add, w):
                 "电源端子" if role == "source" else "负载端子",
             ),
         )
+        add(
+            aim.accessibleName(),
+            "端子",
+            partial(_point_at, w, aim),
+            "pins",
+            "展开端子连接，在板图上单击焊盘。按 Esc 取消取点。",
+            ("板图取点", "点选焊盘", "准星", "从板图点选" + title[2:-2]),
+        )
+    add(
+        "取消取点",
+        "端子",
+        editor.cancel_pick,
+        "pins",
+        "结束本次焊盘选取。",
+        ("取消选点",),
+        blocked=busy or ("" if editor.picking else "目前没有正在选取的焊盘。"),
+    )
+    for name, control, count in (
+        ("工况", editor.case_more, editor.cases.count()),
+        ("负载", editor.load_more, editor.loads.count()),
+    ):
+        add(
+            f"删除当前{name}",
+            "工况设置",
+            partial(_open_more, w, control),
+            "trash",
+            f"仅打开{name}菜单。核对所选{name}后，再手动选择删除。",
+            (f"删除{name}", f"移除{name}", f"更多{name}操作"),
+            blocked=busy or (f"请至少保留一个{name}。" if count < 2 else ""),
+        )
+    add(
+        "取消板图计算",
+        "仿真",
+        w.all_button.setFocus,
+        "stop",
+        "定位到取消计算按钮，再次确认后按空格停止。",
+        ("停止计算", "取消计算", "停止仿真"),
+        blocked="" if w.job else "当前没有正在运行的工况。",
+    )
     add(
         "复制当前工况",
         "工况设置",
@@ -486,6 +628,17 @@ def _settings(add, w):
         ("添加负载", "新增负载"),
     )
     add("重命名负载", "工况设置", editor.rename_load, "edit", "修改当前负载的名称。", ("负载名称",))
+    for key, page, title, words in board_fields():
+        single_layer = key == "gaps_mm" and len(w.project.board.layers) < 2
+        add(
+            title,
+            "工况参数",
+            partial(editor.options, page, key),
+            "gear",
+            "定位到「" + title + "」。",
+            words,
+            blocked=busy or ("单层板没有可设置的层间距。" if single_layer else ""),
+        )
     for page, (title, symbol, words) in enumerate(
         [
             (
@@ -500,13 +653,48 @@ def _settings(add, w):
                     "铜厚",
                     "板厚",
                     "材料",
+                    "孔铜厚",
+                    "铜电阻率",
+                    "温度系数",
+                    "环境温度",
+                    "电网格步长",
+                    "层间距",
+                    "介质厚度",
+                    "层叠、散热、串联器件与测点",
                     "mesh",
                     "stackup",
                 ),
             ),
-            ("温升与热源", "heat", ("散热", "热源", "环境温度", "风速", "热参数", "heat")),
-            ("串联器件", "chip", ("串联电阻", "分流电阻", "电阻", "resistor")),
-            ("设置测点", "probe", ("添加测点", "探针", "测点设置")),
+            (
+                "温升与热源",
+                "heat",
+                (
+                    "散热",
+                    "热源",
+                    "强制风冷",
+                    "自然对流",
+                    "热参数",
+                    "热网格步长",
+                    "收敛温差",
+                    "顶面换热",
+                    "底面换热",
+                    "换热系数",
+                    "填入参考换热系数",
+                    "额外发热",
+                    "基板导热",
+                    "铜导热",
+                    "器件功耗",
+                    "添加热源",
+                    "删除热源",
+                    "heat",
+                ),
+            ),
+            (
+                "串联器件",
+                "chip",
+                ("串联电阻", "分流电阻", "电阻", "添加串联器件", "删除串联器件", "resistor"),
+            ),
+            ("设置测点", "probe", ("添加测点", "删除测点", "探针", "测点设置", "搜索焊盘或网络")),
         ]
     ):
         add(
@@ -527,54 +715,22 @@ def _settings(add, w):
         add(
             title,
             "结果",
-            partial(_result, w, table),
+            partial(w.results_page, table),
             symbol,
             "打开下方结果中的「" + result.tabs.tabText(result.tabs.indexOf(table)) + "」。",
             words,
+            blocked=busy or (result.tabs.tabToolTip(5) if table is result.peaks and not result.hot else ""),
         )
 
 
 def _experiments(add, w, samples):
-    add(
-        "信号多工况扫描",
-        "实验工具",
-        partial(w.signals, "i2c", tool="sweep"),
-        "compare",
-        "以 I²C 为例打开参数扫描。其他实验中按 Ctrl+Shift+R 也可对比多组波形。",
-        ("信号多工况", "参数扫描", "扫描参数", "波形对比", "sweep", "Ctrl+Shift+R"),
-    )
-    add(
-        "提取信号走线与回流",
-        "实验工具",
-        partial(w.signals, "i2c", tool="routes"),
-        "wire",
-        "以 I²C 为例，从当前板图选择起点、终点和参考网络。",
-        ("从 PCB 提取", "走线提取", "布线", "信号路径", "route"),
-    )
-    add(
-        "选择板上元件",
-        "实验工具",
-        partial(w.signals, tool="parts"),
-        "chip",
-        "从当前板图选择元件，建立电路实验。",
-        ("提取元件", "提取电路", "component"),
-    )
-    add(
-        "负载阶跃",
-        "实验工具",
-        partial(w.signals, tool="load"),
-        "scope",
-        "用当前工况的供电和回流压降建立负载阶跃实验。",
-        ("负载跳变", "负载瞬态", "load step"),
-        blocked=NEEDS_RUN if not w.view.run else (BUSY if w.reader or w.job else ""),
-    )
     add(
         "双路供电演示板",
         "示例",
         partial(w.sample, "demo"),
         "board",
         "切换到演示板并运行全部工况。",
-        ("演示板", "示例板", "双路供电", "demo", "yan shi ban"),
+        ("打开双路供电演示板", "演示板", "示例板", "双路供电", "demo", "yan shi ban"),
     )
     add(
         "双线压降基准板",
@@ -582,7 +738,7 @@ def _experiments(add, w, samples):
         partial(w.sample, "reference"),
         "board",
         "切换到双线板并计算基准压降。",
-        ("基准板", "reference"),
+        ("打开双线压降基准板", "基准板", "reference"),
     )
     for title, filename in samples.items():
         add(

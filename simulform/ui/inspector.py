@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFrame, QGridLayout, QPushButton, QSizePolicy
+from PySide6.QtWidgets import QComboBox, QFrame, QGridLayout, QPushButton, QSizePolicy
 
 from ..results import display_value, summary_row
-from .style import divider, label, layout, row
+from .style import btn, divider, label, layout, row, state
 
 
 class Readings(QFrame):
@@ -98,3 +98,72 @@ class Readings(QFrame):
             b.setAccessibleName(title + " " + s + " " + unit)
             b.setToolTip(info)
             b.setEnabled(x is not None)
+
+
+class CaseStrip(QFrame):
+    """Keep the active scenario and the four principal readings within one click."""
+
+    def __init__(self, editor):
+        super().__init__()
+        self.setObjectName("pane")
+        self.setAccessibleName("当前工况与读数")
+        self.editor = editor
+        self.setFixedHeight(54)
+        self.line = line = layout(self, row=True, margin=(12, 4, 12, 4), spacing=9)
+        self.caption = label("工况", "heading")
+        line.addWidget(self.caption)
+        self.cases = QComboBox()
+        self.cases.setAccessibleName("切换当前工况")
+        self.cases.setModel(editor.cases.model())
+        self.cases.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.cases.activated.connect(editor.cases.setCurrentIndex)
+        line.addWidget(self.cases)
+        self.items = {}
+        for key, (source, _, title, unit) in editor.readings.items.items():
+            line.addWidget(divider(True))
+            button = btn(style="metric", fn=source.click)
+            button.setCheckable(True)
+            button.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+            column = layout(button, margin=(8, 0, 8, 0), spacing=0)
+            caption = label(title, "sub")
+            number = label("—", "shortValue")
+            number.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
+            column.addWidget(caption)
+            row(column, number, label(unit, "sub"), None, spacing=4)
+            for child in button.findChildren(QFrame):
+                child.setAttribute(Qt.WA_TransparentForMouseEvents)
+            self.items[key] = button, number, column
+            line.addWidget(button, 1)
+        self.status = label("", "state")
+        self.status.setFixedHeight(22)
+        line.addWidget(self.status)
+        self.run = btn("运行当前", "play", style="secondary", tip="运行当前工况  F5")
+        line.addWidget(self.run)
+
+    def resizeEvent(self, event):
+        width = event.size().width()
+        wide = width >= 1110
+        self.caption.setVisible(width >= 900)
+        self.status.setVisible(width >= 920)
+        self.cases.setFixedWidth(min(180, width // 6))
+        self.line.setSpacing(10 if wide else 4)
+        self.line.setContentsMargins(14 if wide else 8, 4, 14 if wide else 8, 4)
+        self.run.setText("运行当前" if width >= 920 else "运行")
+        for button, number, body in self.items.values():
+            body.setDirection(body.Direction.LeftToRight if wide else body.Direction.TopToBottom)
+            body.setSpacing(8 if wide else 0)
+            body.setContentsMargins(8 if wide else 3, 0, 8 if wide else 3, 0)
+        super().resizeEvent(event)
+
+    def sync(self):
+        self.cases.setCurrentIndex(self.editor.cases.currentIndex())
+        self.cases.setToolTip(self.cases.currentText())
+        self.status.setText(self.editor.status.text())
+        state(self.status, "status", self.editor.status.property("status"))
+        for key, (button, number, _) in self.items.items():
+            source, value, *_ = self.editor.readings.items[key]
+            number.setText(value.text())
+            button.setToolTip(source.toolTip())
+            button.setAccessibleName(source.accessibleName())
+            button.setEnabled(source.isEnabled())
+            button.setChecked(source.isChecked())

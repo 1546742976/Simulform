@@ -21,6 +21,7 @@ def window(app):
     w = Window(start_demo=False)
     w.show()
     w.activateWindow()
+    w.bar.shortcuts["editor"].click()
     app.processEvents()
     yield w
     if w.job:

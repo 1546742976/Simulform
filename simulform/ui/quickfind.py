@@ -58,16 +58,18 @@ class FeatureRow(QStyledItemDelegate):
 
 
 class QuickFind(QLineEdit):
-    def __init__(self, owner, source):
+    def __init__(self, owner, source, *, host=None, return_to=None, locations=None):
         super().__init__()
         self.owner = owner
         self.source = source
+        self.return_to = return_to or (lambda: owner.view)
+        self.locations = locations
         self.entries = []
         self.matches = []
         self.setObjectName("search")
         self.setAccessibleName("功能速查")
         self.setPlaceholderText("功能速查")
-        self.setToolTip("搜索功能、快捷键或实验，支持模糊搜索  Ctrl+P")
+        self.setToolTip("模糊搜索功能、参数和实验，也可输入元件、焊盘或网络全名  Ctrl+P")
         self.setMaxLength(100)
         self.setClearButtonEnabled(True)
         self.lens = self.addAction(icon("search", colors()["quiet"]), QLineEdit.LeadingPosition)
@@ -75,7 +77,7 @@ class QuickFind(QLineEdit):
         self.hint.setParent(self)
         self.hint.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.hint.adjustSize()
-        self.popup = QFrame(owner.centralWidget())
+        self.popup = QFrame(host if host is not None else owner.centralWidget())
         self.popup.setObjectName("featureList")
         self.popup.hide()
         shadow = QGraphicsDropShadowEffect(self.popup)
@@ -135,8 +137,12 @@ class QuickFind(QLineEdit):
         index = self.items.currentRow()
         previous = self.matches[index] if keep_row and 0 <= index < len(self.matches) else None
         self.matches = ranked(term, self.entries)
+        if term and self.locations:
+            # Keep keyboard shortcuts ahead of similarly named board objects (e.g. fuse F1).
+            first = int(bool(self.matches) and self.matches[0].shortcut.casefold() == term.casefold())
+            self.matches[first:first] = self.locations(term)
         n = len(self.matches)
-        self.count.setText(f"{n} 项匹配" if term else "功能与实验")
+        self.count.setText(f"{n} 项匹配" if term else f"功能与实验  ·  {n}")
         self.items.clear()
         for hit in self.matches:
             item = QListWidgetItem(hit.title)
@@ -190,7 +196,7 @@ class QuickFind(QLineEdit):
     def dismiss(self):
         self.hide_list()
         self.clear()
-        self.owner.view.setFocus(Qt.OtherFocusReason)
+        self.return_to().setFocus(Qt.OtherFocusReason)
 
     def hide_list(self):
         QApplication.instance().removeEventFilter(self)
@@ -268,6 +274,9 @@ class QuickFind(QLineEdit):
             return
         if not self.popup.isVisible():
             self.reload()
+        if key in (Qt.Key_Return, Qt.Key_Enter):
+            self.choose()
+            return
         if key in (Qt.Key_Down, Qt.Key_Up, Qt.Key_PageDown, Qt.Key_PageUp):
             if self.matches:
                 step = 1 if key in (Qt.Key_Down, Qt.Key_Up) else self.items.height() // ROW

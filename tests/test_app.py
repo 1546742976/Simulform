@@ -39,6 +39,7 @@ def test_workflow(app, tmp_path):
     w = Window(start_demo=False)
     w.resize(1280, 800)
     w.show()
+    w.bar.shortcuts["editor"].click()
     app.processEvents()
     assert w.editor.volt.lineEdit().width() > 45 and w.editor.amps.lineEdit().width() > 45
     assert w.project.case.name == "额定"
@@ -181,6 +182,7 @@ def test_layout_readouts_theme_keyboard(app, tmp_path):
     w = Window(False)
     w.show()
     w.resize(1366, 768)
+    w.bar.layout_action.trigger()
     got = {}
     assert not solve_cases(w.project, [1], lambda i, r: got.update({i: r}))
     w.runs = got
@@ -247,6 +249,7 @@ def test_layout_readouts_theme_keyboard(app, tmp_path):
 def test_layers_and_zoom(app):
     w = Window(False)
     w.show()
+    w.bar.shortcuts["nav"].click()
     app.processEvents()
     layers = w.nav.layers
 

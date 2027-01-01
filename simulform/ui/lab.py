@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
@@ -31,6 +33,7 @@ from .exports import new_folder, output_file, protect_network, write_png
 from .labinputs import CircuitInputs, ModelInputs
 from .library import CIRCUITS, pick
 from .pickcircuit import LoadDialog, SelectionDialog
+from .quickfind import QuickFind
 from .style import btn, divider, glyph, icon, label, layout, pane, row, set_glyph, state
 from .wavepane import WavePane
 from .workspace import ElidedLabel
@@ -55,7 +58,7 @@ class Solver(QThread):
 class SignalLab(QDialog):
     completed = Signal(bool)
 
-    def __init__(self, owner, initial="step", autorun=True):
+    def __init__(self, owner, initial="step", autorun=True, *, plot_first=None):
         super().__init__(owner)
         self.owner = owner
         self.project = owner.project
@@ -74,6 +77,7 @@ class SignalLab(QDialog):
         self.inputs = None
         self.changed = False
         self.close_pending = False
+        self.focus_snapshot = None
         self.last_data = None
         self.entry = None
         self.catalog = owner.project.analysis.get("experiments", [])
@@ -82,32 +86,23 @@ class SignalLab(QDialog):
         root = layout(self, spacing=0)
         bar = pane("bar")
         root.addWidget(bar)
-        h = layout(bar, row=True, margin=(14, 5, 14, 5) if compact else (14, 9, 14, 9), spacing=6)
+        self.top_line = h = layout(bar, row=True, margin=(12, 5, 12, 5), spacing=5)
         h.addWidget(glyph("scope", "teal", 25))
-        self.title = label("信号与电路", "title")
-        h.addWidget(self.title)
-        h.addSpacing(8)
-        picker = pane("segment")
-        choices = layout(picker, row=True, margin=1, spacing=1)
-        h.addWidget(picker)
-        self.finder = btn("查找实验", "search", self.find, "flat", "搜索样例和工程中的实验  Ctrl+K")
-        choices.addWidget(self.finder)
-        self.sample_divider = divider(True)
-        choices.addWidget(self.sample_divider)
-        self.examples = btn("样例", style="flat", tip="按分类载入实验样例")
+        self.title = ElidedLabel("title")
+        h.addWidget(self.title, 1)
+        self.quick = QuickFind(
+            self, self.commands, host=self, return_to=self.return_focus, locations=self.locations
+        )
+        h.addWidget(self.quick)
+        self.finder = btn("实验库", "list", self.find, "flat", "查找和预览实验  Ctrl+K")
+        h.addWidget(self.finder)
         self.menu = QMenu("载入样例", self)
         self.populate()
-        self.examples.setMenu(self.menu)
-        choices.addWidget(self.examples)
-        self.saved = btn("工程实验", style="flat", tip="保存实验到当前工程或读取已存实验")
+        self.saved = btn("文件", style="flat", tip="导入实验、载入样例或管理工程实验")
         self.history = QMenu(self)
         self.history.aboutToShow.connect(self.stored_menu)
         self.saved.setMenu(self.history)
         h.addWidget(self.saved)
-        self.bring = btn(
-            "导入", fn=self.load, style="flat", tip="导入 Touchstone、网表或 JSON 实验  Ctrl+O"
-        )
-        h.addWidget(self.bring)
         self.board = btn("从 PCB 提取", style="flat", tip="从当前板图提取走线、元件或负载")
         bm = QMenu(self)
         self.route_action = bm.addAction("信号走线与回流…", self.route_dialog)
@@ -115,7 +110,6 @@ class SignalLab(QDialog):
         bm.addAction("负载阶跃…", lambda: self.from_board("load"))
         self.board.setMenu(bm)
         h.addWidget(self.board)
-        h.addStretch()
         self.exports = btn("导出", "export", style="flat", tip="导出实验、数据、报告或波形图")
         em = QMenu(self)
         em.addAction("实验配置 JSON…\tCtrl+Shift+S", self.save_config)
@@ -135,6 +129,9 @@ class SignalLab(QDialog):
         h.addWidget(self.sweep_button)
         self.run_button = btn("运行分析", "play", self.start, "primary", "运行或取消本次分析  F5")
         h.addWidget(self.run_button)
+        self.full = btn("", "expand", self.focus_wave, "tool", "专注波形  F11")
+        self.full.setCheckable(True)
+        h.addWidget(self.full)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.setTextVisible(False)
@@ -159,6 +156,7 @@ class SignalLab(QDialog):
         self.name.setAccessibleName("实验名称")
         self.name.setPlaceholderText("实验名称")
         self.name.textEdited.connect(self.edited)
+        self.name.textChanged.connect(self.update_title)
         self.origin = ElidedLabel("sub")
         self.origin.setText(owner.project.board.title)
         self.origin.setToolTip("当前板图   " + owner.project.board.title)
@@ -174,9 +172,9 @@ class SignalLab(QDialog):
         self.split.addWidget(self.results)
         self.split.setStretchFactor(1, 1)
         self.split.setSizes([323, 1050])
-        footer = pane("strip")
+        self.footer = footer = pane("strip")
         status = layout(footer, row=True, margin=(12, 5, 12, 5))
-        self.focus = btn("收起参数", "left", self.toggle, "mini", "显示或收起参数  Ctrl+1")
+        self.focus = btn("收起参数", "left", self.toggle, "tool", "显示或收起参数  Ctrl+1")
         status.addWidget(self.focus)
         status.addWidget(divider(True))
         self.status = label("就绪", "state")
@@ -190,25 +188,74 @@ class SignalLab(QDialog):
         self.details = btn("查看详情", "info", self.more, "mini")
         self.details.hide()
         status.addWidget(self.details)
+        self.results.detailsChanged.connect(self.details_changed)
         status.addWidget(divider(True))
         status.addWidget(btn("返回板图", "arrow", self.reject, "mini", "关闭信号与电路  Esc"))
         root.addWidget(footer)
         for key, action in [
             ("F5", self.start),
             ("Ctrl+1", self.toggle),
+            ("Ctrl+P", self.quick.begin),
             ("Ctrl+O", self.load),
             ("Ctrl+K", self.find),
             ("Ctrl+S", self.store),
             ("Ctrl+Shift+S", self.save_config),
             ("Ctrl+Shift+R", self.sweep),
-            ("F11", self.toggle),
+            ("F11", self.focus_wave),
         ]:
             QShortcut(QKeySequence(key), self, activated=action)
         self.source_files = set()
         self.install(recipe(initial))
         self.remember_input(initial)
+        self.set_inputs_visible(not (autorun if plot_first is None else plot_first))
+        self.results.scope.setFocus(Qt.OtherFocusReason)
         if autorun:
             QTimer.singleShot(0, self.start)
+
+    def update_title(self, name):
+        self.title.setText(name or "信号与电路")
+        self.title.setToolTip(self.title.text())
+        self.setWindowTitle(f"{self.title.text()}  ·  信号与电路  ·  Simulform")
+
+    def commands(self):
+        from .features import features
+        from .labfeatures import lab_features
+        from .main import SAMPLES
+
+        commands = lab_features(self)
+        # Keep signal shortcuts local. Returning to the board must respect unsaved edits.
+        for item in features(self.owner, SAMPLES, include_lab=False):
+            if item.title in ("查找实验", "信号与电路", "功能速查"):
+                continue
+            commands.append(self.board_entry(item))
+        return commands
+
+    def locations(self, term):
+        return [self.board_entry(item) for item in self.owner.locations(term)]
+
+    def board_entry(self, item):
+        from .labfeatures import BUSY
+
+        return replace(
+            item,
+            group="主页 · " + item.group,
+            aliases=tuple(s for s in item.aliases if s != item.shortcut) + ("主页",),
+            shortcut="",
+            summary="返回主页。" + item.summary,
+            blocked=BUSY if self.solver else item.blocked,
+            action=partial(self.board_command, item.action),
+        )
+
+    def board_command(self, action):
+        if not self.confirm():
+            return
+        super().reject()
+        self.owner.activateWindow()
+        QTimer.singleShot(0, self.owner, action)
+
+    def return_focus(self):
+        graph = self.results.graphs.currentWidget()
+        return graph if graph.isVisible() else self.run_button
 
     def remember_input(self, name):
         # Measurements and decks stay read-only. An experiment JSON can be
@@ -221,23 +268,72 @@ class SignalLab(QDialog):
         return self.project.board.source, self.project.path, *self.source_files
 
     def toggle(self):
-        self.sidebar.setVisible(self.sidebar.isHidden())
-        self.focus.setText("显示参数" if self.sidebar.isHidden() else "收起参数")
-        set_glyph(self.focus, "right" if self.sidebar.isHidden() else "left")
+        self.set_inputs_visible(self.sidebar.isHidden())
+
+    def show_inputs(self):
+        self.set_inputs_visible(True)
+
+    def set_inputs_visible(self, visible):
+        if visible:
+            self.leave_focus()
+        self.sidebar.setVisible(visible)
+        self.focus.setText("收起参数" if visible else "显示参数")
+        set_glyph(self.focus, "left" if visible else "right")
+
+    def details_changed(self, opened):
+        if opened:
+            self.leave_focus()
+
+    def leave_focus(self):
+        if self.focus_snapshot is not None:
+            self.focus_snapshot = None
+            self.results.set_plot_focus(False)
+            self.footer.show()
+            self.full.setChecked(False)
+            self.full.setToolTip("专注波形  F11")
+
+    def focus_wave(self):
+        if self.focus_snapshot is None:
+            self.focus_snapshot = not self.sidebar.isHidden(), self.results.is_details_open()
+            self.set_inputs_visible(False)
+            self.results.set_plot_focus(True)
+            self.footer.hide()
+            self.full.setChecked(True)
+            self.full.setToolTip("退出专注波形  F11")
+        else:
+            inputs, details = self.focus_snapshot
+            self.leave_focus()
+            self.set_inputs_visible(inputs)
+            if details:
+                self.results.show_details()
+        self.return_focus().setFocus()
+
+    def restore_layout(self):
+        self.leave_focus()
+        self.set_inputs_visible(False)
+        self.results.show_plot()
+        self.split.setSizes([323, max(320, self.width() - 325)])
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape and self.results.clear_probe():
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
         if hasattr(self, "engine"):
-            wide = self.width() >= 925
-            self.examples.setVisible(wide)
-            self.sample_divider.setVisible(wide)
-            self.bring.setVisible(wide)
-            self.saved.setText("工程实验" if wide else "文件")
-            tip = "保存实验到当前工程或读取已存实验" if wide else "导入实验、载入样例或管理工程实验"
-            self.saved.setToolTip(tip)
-            self.saved.setAccessibleName(tip)
+            width = self.width()
+            self.top_line.setSpacing(2 if width < 940 else 5)
+            self.top_line.setContentsMargins(9, 5, 9, 5)
+            self.finder.setText("实验库" if width >= 930 else "实验")
+            self.board.setText("从 PCB 提取" if width >= 930 else "提取")
+            self.quick.setFixedWidth(max(121, min(320, width // 4 - 50)))
+            self.quick.reposition()
 
     def status_text(self, txt, title, mode=""):
+        if mode == "error" or (mode == "warn" and self.solver is None):
+            self.leave_focus()
         self.hint.setText(str(txt).replace("\n", "   "))
         self.hint.setToolTip(str(txt))
         self.status.setText(title)
@@ -313,6 +409,7 @@ class SignalLab(QDialog):
         self.engine.clear()
         self.engine.setToolTip("")
         self.status_text("检查输入参数，按 F5 运行分析", "就绪")
+        self.quick.reload()
 
     def data(self):
         title = self.name.text().strip()
@@ -377,13 +474,12 @@ class SignalLab(QDialog):
         self.changed = True
         self.invalidate()
         self.status_text("按 F5 更新分析结果", "参数已改变", "warn")
+        self.quick.reload()
 
     def busy(self, on):
         for w in (
             self.sidebar,
             self.finder,
-            self.examples,
-            self.bring,
             self.board,
             self.exports,
             self.sweep_button,
@@ -395,6 +491,7 @@ class SignalLab(QDialog):
         self.run_button.setObjectName("danger" if on else "primary")
         set_glyph(self.run_button, "stop" if on else "play")
         state(self.run_button, "busy", on)
+        self.quick.reload()
 
     def sweep(self):
         if self.solver:
@@ -416,6 +513,7 @@ class SignalLab(QDialog):
         try:
             data = self.data()
         except (ValueError, TypeError) as e:
+            self.show_inputs()
             self.status_text(e, "检查输入", "error")
             self.completed.emit(False)
             return
@@ -441,6 +539,7 @@ class SignalLab(QDialog):
         if cancelled:
             self.status_text("可修改设置后再次运行", "已取消")
         elif task.capture is None:
+            self.show_inputs()
             self.status_text(task.error, "计算失败", "error")
         else:
             c = task.capture
@@ -461,7 +560,7 @@ class SignalLab(QDialog):
                     + (
                         "含模型说明，请查阅"
                         if c.info.get("warnings")
-                        else "可拖动游标查看读数"
+                        else "单击波形查看参数"
                         if len(c.x) > 1
                         else "电源向外供电时电流为负"
                     ),
@@ -469,6 +568,7 @@ class SignalLab(QDialog):
                     "ok",
                 )
             ok = True
+        self.quick.reload()
         self.completed.emit(ok)
         if self.close_pending:
             self.close_pending = False
@@ -476,10 +576,9 @@ class SignalLab(QDialog):
 
     def stored_menu(self):
         self.history.clear()
-        if self.bring.isHidden():
-            self.history.addAction("导入实验、网表或网络…\tCtrl+O", self.load)
-            self.history.addMenu(self.menu)
-            self.history.addSeparator()
+        self.history.addAction("导入实验、网表或网络…\tCtrl+O", self.load)
+        self.history.addMenu(self.menu)
+        self.history.addSeparator()
         if self.reference:
             self.history.addAction("移除参考波形并重算", self.clear_trace)
             self.history.addSeparator()
@@ -504,6 +603,7 @@ class SignalLab(QDialog):
         self.owner.dirty = True
         self.owner.title()
         self.changed = False
+        self.quick.reload()
 
     def store(self, duplicate=False):
         if self.solver:

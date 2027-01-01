@@ -55,15 +55,21 @@ class BoardTools(QFrame):
     dockChanged = Signal(str)
     toggleFocus = Signal()
     restoreRequested = Signal()
+    layoutRequested = Signal()
 
     def __init__(self, view):
         super().__init__()
         self.setObjectName("strip")
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-        self.setFixedHeight(46)
+        self.setFixedHeight(40)
         self.setMinimumWidth(332)
         self.view = view
-        h = layout(self, row=True, margin=(8, 6, 8, 6), spacing=4)
+        h = layout(self, row=True, margin=(8, 3, 8, 3), spacing=4)
+        self.shortcuts = {}
+        self.nav_divider = divider(True)
+        self.nav_divider.setFixedHeight(18)
+        self.add_panel(h, "nav", "图层与网络", "layers", "Ctrl+1")
+        h.addWidget(self.nav_divider)
         self.group = QWidget()
         g = layout(self.group, row=True, spacing=2)
         h.addWidget(self.group)
@@ -103,9 +109,11 @@ class BoardTools(QFrame):
         z.addWidget(self.plus)
         h.addWidget(self.zoom_group)
         h.addWidget(self.flip)
-        line = divider(True)
+        self.zoom_divider = line = divider(True)
         line.setFixedHeight(18)
         h.addWidget(line)
+        self.add_panel(h, "result", "计算结果", "bottom", "Ctrl+2")
+        self.add_panel(h, "editor", "工况设置", "tune", "Ctrl+3")
         self.views = btn("视图", style="flat", tip="选择面板、缩放与电压标注")
         menu = QMenu(self.views)
         self.views.setMenu(menu)
@@ -130,6 +138,7 @@ class BoardTools(QFrame):
         menu.addSeparator()
         self.focus_action = menu.addAction("专注板图\tF11", self.toggleFocus.emit)
         self.focus_action.setCheckable(True)
+        self.layout_action = menu.addAction("完整布局", self.layoutRequested.emit)
         menu.addAction("恢复默认布局", self.restoreRequested.emit)
         h.addWidget(self.views)
         self.full = btn("", "expand", self.toggleFocus.emit, "tool", "专注板图  F11", 17)
@@ -137,11 +146,19 @@ class BoardTools(QFrame):
         h.addWidget(self.full)
         view.zoomChanged.connect(lambda n: self.zoom_text.setText(f"{n}%"))
 
-    def sync_panels(self, panels, focused):
+    def add_panel(self, line, key, title, icon, shortcut):
+        button = btn(title, icon, lambda: self.dockChanged.emit(key), "tool", f"{title}  {shortcut}")
+        button.setCheckable(True)
+        line.addWidget(button)
+        self.shortcuts[key] = button
+
+    def sync_panels(self, panels, focused, compact):
         for name, action in self.panels.items():
             action.setChecked(not panels[name].isHidden())
+            self.shortcuts[name].setChecked(action.isChecked())
         self.full.setChecked(focused)
         self.focus_action.setChecked(focused)
+        self.layout_action.setText("完整布局" if compact else "精简布局")
 
     def toggle_tags(self):
         self.view.tags = self.tags.isChecked()
@@ -160,10 +177,21 @@ class BoardTools(QFrame):
 
     def resizeEvent(self, event):
         width = event.size().width()
-        compact = width < self.group.sizeHint().width() + 302
+        for key, long, short in (
+            ("nav", "图层与网络", "图层"),
+            ("result", "计算结果", "结果"),
+            ("editor", "工况设置", "工况"),
+        ):
+            button = self.shortcuts[key]
+            button.setText(long if width >= 1040 else short if width >= 596 else "")
+        # A panel must keep its own close button when opening it narrows the board.
+        self.zoom_group.setVisible(width >= 412)
+        self.zoom_divider.setVisible(width >= 412)
+        self.flip.setVisible(width >= 455)
+        compact = width < self.group.sizeHint().width() + (582 if width >= 1040 else 485)
         self.combo.setVisible(compact)
         self.group.setVisible(not compact)
-        self.plus.setVisible(width >= 413)
-        self.minus.setVisible(width >= 413)
+        self.plus.setVisible(width >= 545)
+        self.minus.setVisible(width >= 545)
         self.full.setVisible(width >= 373)
         super().resizeEvent(event)

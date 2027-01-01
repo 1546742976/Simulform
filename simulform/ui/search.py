@@ -23,7 +23,9 @@ def _terms(query):
     )
 
 
-@lru_cache(maxsize=2048)
+# Home and lab share hundreds of model fields and their aliases. Keep both
+# catalogues warm between keystrokes, while bounding dynamic user labels.
+@lru_cache(maxsize=8192)
 def _field(value):
     words = re.findall("[a-z0-9]+", unicodedata.normalize("NFKC", value).casefold())
     return normalized(value), words, "".join(word[0] for word in words)

@@ -6,7 +6,6 @@ import json
 import re
 import sys
 import tempfile
-from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QThread, QTimer, Signal
@@ -37,6 +36,8 @@ from .canvas import Canvas
 from .controls import Editor
 from .exports import new_folder, output_file, write_png
 from .features import features
+from .inspector import CaseStrip
+from .locations import BoardLocations
 from .panels import Navigator, ResultsPane
 from .quickfind import QuickFind
 from .style import btn, divider, icon, label, layout, pane, row, set_glyph, state, theme
@@ -188,7 +189,7 @@ class Window(QMainWindow):
         self.stats = BoardStats()
         head.addWidget(self.stats)
         h.addWidget(self.doc, 1)
-        self.quick = QuickFind(self, lambda: features(self, SAMPLES))
+        self.quick = QuickFind(self, lambda: features(self, SAMPLES), locations=lambda s: self.locations(s))
         h.addWidget(self.quick)
         self.open_button = btn(
             "打开", "open", self.open_dialog, "flat", "打开设计、工程或信号实验  Ctrl+O", 17
@@ -262,6 +263,7 @@ class Window(QMainWindow):
         self.nav = Navigator()
         self.editor = Editor()
         self.view = Canvas()
+        self.view.probe_enabled = lambda: not self.editor.picking
         if compact_height:
             self.view.setMinimumHeight(120)
         self.view.tags = True
@@ -271,11 +273,15 @@ class Window(QMainWindow):
         self.docks = {"nav": self.nav, "result": self.result, "editor": self.editor}
         self.dock_state = {name: None for name in self.docks}
         self.focus_mode = False
+        self.compact_mode = True
         self.narrow_side = "editor"
         self.split = split = QSplitter(Qt.Horizontal)
         split.setHandleWidth(2)
         split.setChildrenCollapsible(False)
         l.addWidget(split, 1)
+        self.strip = CaseStrip(self.editor)
+        self.strip.run.clicked.connect(self.current)
+        l.addWidget(self.strip)
         split.addWidget(self.nav)
         self.center = center = QSplitter(Qt.Vertical)
         center.setHandleWidth(3)
@@ -296,6 +302,7 @@ class Window(QMainWindow):
         self.bar.dockChanged.connect(self.toggle_dock)
         self.bar.toggleFocus.connect(self.toggle_focus)
         self.bar.restoreRequested.connect(self.restore_layout)
+        self.bar.layoutRequested.connect(self.tidy)
         self.editor.readings.requested.connect(self.mode)
         v.addWidget(self.bar)
         self.modes = self.bar.modes
@@ -303,7 +310,7 @@ class Window(QMainWindow):
         self.flip_button = self.bar.flip
         v.addWidget(self.view, 1)
         self.hint = ElidedLabel()
-        self.hint.setText("滚轮缩放，按住拖动，单击查看网络")
+        self.hint.setText("单击板图查看参数，滚轮缩放，按住拖动")
         self.hint.setAccessibleName("操作提示与坐标")
         self.statusBar().setContentsMargins(10, 0, 6, 0)
         self.statusBar().addWidget(self.hint, 1)
@@ -394,15 +401,28 @@ class Window(QMainWindow):
             self.narrow_side = name
         self.adapt_layout()
 
+    def results_page(self, table):
+        if self.result.isHidden():
+            self.toggle_dock("result")
+        self.result.tabs.setCurrentWidget(table)
+        table.setFocus()
+
+    def tidy(self):
+        self.set_layout(not self.compact_mode)
+
     def toggle_focus(self):
         self.focus_mode = not self.focus_mode
         self.adapt_layout()
         self.view.setFocus()
 
     def restore_layout(self):
+        self.set_layout(True)
+
+    def set_layout(self, compact):
+        self.compact_mode = compact
         self.focus_mode = False
         self.narrow_side = "editor"
-        self.dock_state = dict.fromkeys(self.docks)
+        self.dock_state = dict.fromkeys(self.docks, not compact)
         self.editor.wiring_preference = None
         self.adapt_layout()
         self.editor.fit_wiring()
@@ -422,7 +442,7 @@ class Window(QMainWindow):
         compact = w < 1000
         pad = 9 if compact else 16
         self.top.layout().setSpacing(3 if compact else 7 if w < 1300 else 10)
-        self.top.layout().setContentsMargins(pad, 9, pad, 9)
+        self.top.layout().setContentsMargins(pad, 6, pad, 6)
         self.brand.setVisible(w >= 1140)
         self.title_line.setVisible(not compact)
         self.group_line.setVisible(not compact)
@@ -434,13 +454,20 @@ class Window(QMainWindow):
         for key, widget in self.docks.items():
             show = self.dock_state[key]
             if show is None:
-                show = True
+                show = not self.compact_mode or (
+                    key == "editor" and self.project is not None and bool(self.project.board.source)
+                )
             if w < 1020 and key in ("nav", "editor") and key != self.narrow_side:
                 show = False
             if self.focus_mode:
                 show = False
             widget.setVisible(show)
-        self.bar.sync_panels(self.docks, self.focus_mode)
+        if self.editor.isHidden() and self.editor.picking:
+            self.editor.cancel_pick()
+            self.message("已取消取点，单击板图查看参数")
+        self.strip.setVisible(self.editor.isHidden() and not self.focus_mode)
+        self.statusBar().setVisible(not self.focus_mode)
+        self.bar.sync_panels(self.docks, self.focus_mode, self.compact_mode)
         self.quick.reposition()
         self.view.update()
 
@@ -453,7 +480,9 @@ class Window(QMainWindow):
         self.hint.setText(s)
 
     def escape(self):
-        if self.job:
+        if self.view.probe_visible and not self.editor.picking:
+            self.view.clear_probe()
+        elif self.job:
             self.stop()
         else:
             self.editor.cancel_pick()
@@ -466,6 +495,7 @@ class Window(QMainWindow):
 
     def install(self, project):
         self.project = project
+        self.locations = BoardLocations(self)
         b = project.board
         self.dirty = False
         self.clear_results()
@@ -483,11 +513,18 @@ class Window(QMainWindow):
         self.view.set_board(b)
         self.nav.set_board(b)
         self.editor.load(project)
+        if self.compact_mode and b.source:
+            self.dock_state["editor"] = None
+            self.narrow_side = "editor"
+            self.focus_mode = False
+        self.adapt_layout()
         self.view_changed()
         self.result.tabs.setCurrentIndex(0)
         self.title()
         self.message(
-            "已打开本地板图，请核对端子、电压与负载电流" if b.source else "滚轮缩放，按住拖动，单击查看网络"
+            "已打开本地板图，请核对端子、电压与负载电流"
+            if b.source
+            else "单击板图查看参数，滚轮缩放，按住拖动"
         )
         self.quick.reload()
         self.imported.emit()
@@ -529,12 +566,14 @@ class Window(QMainWindow):
             )
         self.editor.readings.set_run(r if valid else None)
         self.editor.readings.set_field(self.view.kind)
+        self.strip.sync()
         self.bar.sync(self.view.kind, r if valid else None)
         self.quick.reload()
 
     def mode(self, key):
         self.view.set_field(key)
         self.editor.readings.set_field(self.view.kind)
+        self.strip.sync()
         self.bar.sync(self.view.kind, self.view.run)
 
     def visibility(self, visible):
@@ -553,6 +592,7 @@ class Window(QMainWindow):
         self.flip_button.setChecked(self.view.flipped)
 
     def highlight(self, net):
+        self.view.clear_probe()
         self.view.selected = None
         self.view.highlight = net
         self.view.update()
@@ -568,9 +608,12 @@ class Window(QMainWindow):
 
     def focus_pin(self, name):
         p = self.project.board.pad(name)
+        picking = self.editor.picking
         self.view.selected = p
         self.view.focus_at(p.pos, self.project.board.terminal_layer(p) if p.layers else 0, p.net)
         self.picked(p)
+        if not picking:
+            self.view.reopen_probe()
 
     def picked(self, p):
         if p is None:
@@ -764,6 +807,11 @@ class Window(QMainWindow):
         if key is not None:
             self.signals(key)
 
+    def lab_command(self, key):
+        from .labfeatures import sample_for
+
+        self.signals(sample_for(key), tool=key)
+
     def signals(self, key="step", *, tool=None):
         if isinstance(key, bool):
             key = "step"
@@ -773,24 +821,31 @@ class Window(QMainWindow):
         from .lab import SignalLab
 
         if tool:
-            d = SignalLab(self, key, autorun=False)
-            if tool == "sweep":
-                action = d.sweep
-            elif tool == "routes":
-                action = d.route_dialog
+            from .labfeatures import invoke, requires_capture
+
+            needs_run = requires_capture(tool)
+            d = SignalLab(self, key, autorun=needs_run)
+
+            def open_tool(ok=True):
+                if ok and not d.close_pending:
+                    QTimer.singleShot(0, d, lambda: invoke(d, tool) if d.isVisible() else None)
+
+            if needs_run:
+                d.completed.connect(open_tool, Qt.SingleShotConnection)
             else:
-                action = partial(d.from_board, tool)
-            QTimer.singleShot(0, d, action)
+                open_tool()
         elif isinstance(key, int):
-            d = SignalLab(self, autorun=False)
+            d = SignalLab(self, autorun=False, plot_first=True)
             d.reopen(key)
         elif isinstance(key, Path):
-            d = SignalLab(self, autorun=False)
+            d = SignalLab(self, autorun=False, plot_first=True)
             d.load_path(key)
         else:
             d = SignalLab(self, key)
-        d.exec()
-        d.deleteLater()
+        try:
+            d.exec()
+        finally:
+            d.deleteLater()
 
     def measurements(self):
         from .measure import Measurements
@@ -869,6 +924,7 @@ class Window(QMainWindow):
         ]:
             w.setEnabled(not busy)
         self.result.setEnabled(not busy)
+        self.strip.setEnabled(not busy)
         self.progress.setVisible(busy)
         if busy:
             self.status.setText(text)
@@ -880,6 +936,7 @@ class Window(QMainWindow):
         set_glyph(self.all_button, "stop" if stopping else "play")
         self.all_button.style().unpolish(self.all_button)
         self.all_button.style().polish(self.all_button)
+        self.strip.sync()
         self.quick.reload()
 
     def start(self, indices):
@@ -965,13 +1022,15 @@ class Window(QMainWindow):
             if failed:
                 self.message(f"完成 {len(new)} 组，{failed} 组需要检查，详见计算记录")
                 if self.project.index in self.errors:
-                    self.result.tabs.setCurrentIndex(4)
+                    self.results_page(self.result.detail)
+                else:
+                    self.results_page(self.result.compare)
             else:
-                self.message(f"已完成 {len(new)} 组工况    单击对比表切换工况，悬停板图查看读数")
+                self.message(f"已完成 {len(new)} 组工况    单击板图查看参数，点击读数切换分布图")
         except (OSError, ValueError, KeyError) as e:
             self.message("未完成计算，请查看计算记录")
             self.errors[self.project.index] = str(e)
-            self.result.tabs.setCurrentIndex(4)
+            self.results_page(self.result.detail)
         finally:
             self.set_busy(False)
             self.refresh()

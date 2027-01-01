@@ -28,13 +28,10 @@ def test_lab_file_menu_survives_resize_and_keeps_busy_state(app, monkeypatch):
             assert lab.rect().contains(button.mapTo(lab, button.rect().bottomRight()))
         lab.stored_menu()
         actions = lab.history.actions()
-        assert lab.examples.isVisible() == lab.bring.isVisible() == (width == 1280)
-        assert any(a.menu() is lab.menu for a in actions) == (width == 760)
-        if width == 760:
-            assert "Ctrl+O" in actions[0].text() and lab.menu.actions()
-            actions[0].trigger()
-        else:
-            lab.bring.click()
+        assert lab.saved.text() == "文件" and lab.quick.isVisible()
+        assert any(a.menu() is lab.menu for a in actions)
+        assert "Ctrl+O" in actions[0].text() and lab.menu.actions()
+        actions[0].trigger()
         assert any("Ctrl+S" in a.text() for a in actions)
     assert len(prompts) == 3 and all(parent is lab and "导入" in title for parent, title in prompts)
     for busy in (True, False):
@@ -44,8 +41,6 @@ def test_lab_file_menu_survives_resize_and_keeps_busy_state(app, monkeypatch):
             button.isEnabled() != busy
             for button in (
                 lab.finder,
-                lab.bring,
-                lab.examples,
                 lab.saved,
                 lab.board,
                 lab.exports,
