@@ -72,7 +72,9 @@ class LinkedPlot(Scope):
         return groups
 
     def fit_tracks(self):
-        self.setMinimumHeight(max(114, 70 * len(self.plot_groups()) + 34))
+        # Leave room for the shared time axis above a two-row readout on short screens.
+        count = len(self.plot_groups())
+        self.setMinimumHeight(124 if count == 2 else max(114, 70 * count + 34))
         self.update()
 
 

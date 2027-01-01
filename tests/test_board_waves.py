@@ -78,6 +78,11 @@ def test_two_positions_power_step_voltage_difference_and_case_change(home, app, 
     assert dock.delta.values[-1] == pytest.approx(0.00303849, abs=1e-8)
     assert len(dock.scope.plot_groups()) == 2
     assert "P1−P2" in dock.times.text()
+    w.resize(770, 730)
+    QTest.qWait(35)
+    assert w.deck.orientation() == Qt.Vertical
+    assert dock.scroll.verticalScrollBar().maximum() == 0
+    assert dock.table.verticalScrollBar().maximum() == 0
     image = tmp_path / "联动.png"
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(image), ""))
     dock.export()
