@@ -41,12 +41,26 @@ def _show_wiring(w, terminal=None):
         terminal.click()
 
 
-def _open_more(w, button):
-    """Only show the menu. Deleting a case or load requires a separate user choice."""
+def _menu(button, prefix=""):
+    """Locate a menu item without executing it. Saves and removals require another choice."""
     from PySide6.QtCore import QPoint
 
+    menu = button.menu()
+    menu.popup(button.mapToGlobal(QPoint(0, button.height())))
+    if prefix:
+        _highlight(menu, prefix)
+
+
+def _highlight(menu, prefix):
+    for action in menu.actions():
+        if action.text().startswith(prefix):
+            menu.setActiveAction(action)
+            return
+
+
+def _open_more(w, button):
     _show_dock(w, "editor", button)
-    button.menu().popup(button.mapToGlobal(QPoint(0, button.height())))
+    _menu(button)
 
 
 def _layer(w, index):
@@ -299,11 +313,290 @@ def features(w, samples, *, include_lab=True):
     add("导出 KiPI 工程", "导出", w.ki_export, "export", "导出当前工况供 KiPI 复算。", ("KiPI", "KiCad"))
 
     _board(add, w)
+    _wave_controls(add, w)
     _settings(add, w)
     _experiments(add, w, samples)
     if include_lab:
         entries.extend(home_lab_features(w, busy))
     return entries
+
+
+def _wave_controls(add, w):
+    """Use the split panel's existing controls, even when they are folded."""
+    panel = w.waves
+    scope = panel.scope
+    group = "联动波形"
+    busy = BUSY if w.reader or w.job else ""
+    if w.editor.picking:
+        busy = "请先按 Esc 结束焊盘选取。"
+    no_point = "" if panel.points else "请先展开同屏，在板图上点选焊盘、走线或过孔。"
+    no_plot = "" if scope.capture else no_point or "请先显示一条有时域数据的曲线。"
+
+    def show(action, *args):
+        if panel.isHidden():
+            panel.show_split(True)
+        action(*args)
+
+    def command(title, action, symbol, summary, words=(), *, blocked=""):
+        add(title, group, partial(show, action), symbol, summary, words, blocked=busy or blocked)
+
+    add(
+        "切换板图与波形同屏",
+        group,
+        panel.toggle,
+        "scope",
+        "展开或收起联动波形，保留已选测点。",
+        (
+            "同屏",
+            "板图同屏",
+            "板图与波形同屏",
+            "波形同屏",
+            "同屏波形",
+            "联动波形",
+            "波形联动",
+            "split",
+            "tong ping",
+        ),
+        "Ctrl+4",
+        blocked=busy,
+    )
+    command(
+        "展开同屏波形",
+        w.view.setFocus,
+        "scope",
+        "在板图上点击添加测点，最多比较 8 个位置。",
+        ("展开同屏", "打开同屏", "开启同屏", "显示波形面板", "添加波形测点", "多点测量", "点选波形"),
+    )
+    add(
+        "收起同屏波形",
+        group,
+        partial(panel.show_split, False),
+        "board",
+        "收起联动波形并保留测点。",
+        ("关闭同屏", "关闭同屏波形", "关闭联动波形", "收起波形", "收起同屏", "隐藏波形面板"),
+        blocked="",
+    )
+    for key, side, words in (
+        ("horizontal", "左右", ("水平分屏", "横向同屏", "并排显示")),
+        ("vertical", "上下", ("垂直分屏", "纵向同屏")),
+        ("auto", "自动", ("自适应分屏", "恢复自动布局")),
+    ):
+        command(
+            side + "分屏",
+            partial(w.deck.arrange, key),
+            "scope",
+            "设置板图与波形的排列方式。空间不足时自动调整。",
+            (*words, side + "同屏", "同屏" + side, side + "布局"),
+        )
+
+    def tracks(separate):
+        if scope.separate != separate:
+            panel.toggle_tracks()
+        scope.setFocus()
+
+    def select_source():
+        panel.source.setFocus()
+        panel.source.showPopup()
+
+    for separate, title, words in (
+        (True, "分轨", ("分轨显示", "分开显示", "分别显示")),
+        (False, "叠加", ("叠加显示", "叠加波形", "重叠显示")),
+    ):
+        command(
+            "同屏波形" + title,
+            partial(tracks, separate),
+            "layers",
+            title + "显示各测点的波形，保留已选通道。",
+            (title, title + "同屏", "同屏" + title, *words),
+            blocked=no_plot if separate else "",
+        )
+    command(
+        "同屏复位缩放与双游标",
+        scope.fit,
+        "fit",
+        "恢复同屏波形的完整时间范围与双游标。",
+        ("同屏复位", "复位同屏", "复位缩放与双游标", "波形复位", "同屏双游标"),
+        blocked=no_plot,
+    )
+    command(
+        "测点差值",
+        panel.difference_menu,
+        "compare",
+        "选择同一次仿真的两个测点，比较电压或电流差值。",
+        ("P2-P1", "两点压差", "波形相减", "两点电流差", "测点电压差"),
+        blocked="" if len(panel.points) >= 2 else "请先在板图上选择至少两个波形测点。",
+    )
+    command(
+        "同屏阶跃参数",
+        panel.configure,
+        "tune",
+        "调整供电与线路的阶跃测试设置。",
+        ("阶跃参数", "波形测试设置", "阶跃设置", "测试参数", "波形设置", "同屏设置"),
+    )
+    for key, label, words in (
+        ("capacitance_f", "供电阶跃 · 每路去耦电容", ("每路去耦电容", "供电去耦", "供电阶跃电容")),
+        ("rise_s", "供电阶跃 · 上升时间", ("供电上升时间", "阶跃上升时间")),
+        ("voltage", "线路测试 · 阶跃幅度", ("线路阶跃幅度", "测试幅度")),
+        ("edge_s", "线路测试 · 全幅上升时间", ("全幅上升时间", "线路上升时间")),
+        ("driver_ohm", "线路测试 · 驱动内阻", ("线路驱动内阻", "测试驱动内阻")),
+        ("load", "线路测试 · 接收端负载", ("接收端负载", "线路开路", "线路终端")),
+        ("receiver_ohm", "线路测试 · 负载电阻", ("线路负载电阻", "自定义负载电阻")),
+    ):
+        command(label, partial(panel.configure, key), "tune", "定位到同屏测试参数，点击应用后生效。", words)
+    command(
+        "线路与回流参考",
+        panel.configure_route,
+        "wire",
+        "选择测试走线两端的焊盘和参考网络。",
+        (
+            "测试线路",
+            "线路测试",
+            "测试线路和回流",
+            "测试走线",
+            "线路与回流",
+            "配置线路测试",
+            "同屏回流",
+            "测试路径",
+        ),
+    )
+    command(
+        "选择同屏波形来源",
+        select_source,
+        "list",
+        "选择自动匹配、供电阶跃、线路测试或实验。",
+        (
+            "选择来源",
+            "信号来源",
+            "波形来源",
+            "测点波形来源",
+            "同屏来源",
+            "来源选择",
+            *(panel.source.itemText(i) for i in range(panel.source.count())),
+        ),
+    )
+    command(
+        "重新计算波形",
+        panel.recompute,
+        "play",
+        "按当前来源重新计算全部波形测点。",
+        ("同屏重新计算", "重算波形", "波形重算", "重算同屏"),
+        blocked=no_point,
+    )
+    command(
+        "导出同屏 PNG",
+        panel.export,
+        "export",
+        "选择保存位置，导出板图和联动波形。",
+        ("导出同屏", "同屏截图", "导出板图与测点波形", "导出联动波形"),
+    )
+    command(
+        "测点通道",
+        panel.channel_menu,
+        "scope",
+        "查看当前测点的可用通道和来源。",
+        ("查看通道", "同屏通道", "选择测点通道", "查看测点通道"),
+        blocked=no_point,
+    )
+    command(
+        "测点参数与信号来源",
+        panel.details,
+        "info",
+        "查看当前测点的板图参数与波形依据。",
+        ("同屏参数", "测点参数", "查看参数与信号来源", "波形依据", "波形参数"),
+        blocked=no_point,
+    )
+
+    def channel_option(number, label):
+        if number in panel.points:
+            panel.channel_menu(number)
+            _highlight(panel.channel_popup, label)
+
+    reading = panel.readings.get(panel.active)
+    manual_reason = no_point
+    if not manual_reason and (
+        not reading or not reading.capture or panel.source.currentData() in ("auto", "power", "line")
+    ):
+        manual_reason = "请在同屏波形来源中选定一个时域实验，等待测点计算完成。"
+    command(
+        "手动对照其他通道",
+        partial(channel_option, panel.active, "手动对照其他通道"),
+        "compare",
+        "打开当前测点的手动通道菜单。所选通道不代表此处有电气连接。",
+        ("手动对照", "手动选择通道"),
+        blocked=manual_reason,
+    )
+    command(
+        "取消手动对照",
+        partial(channel_option, panel.active, "取消手动对照"),
+        "reset",
+        "定位到取消手动对照菜单项，核对后确认。",
+        ("移除对照通道",),
+        blocked="" if panel.active in panel.manual else "当前测点未设置手动对照。",
+    )
+
+    command(
+        "同屏波形工具",
+        partial(_menu, panel.tools),
+        "tune",
+        "打开联动波形的工具菜单。",
+        ("联动工具", "同屏工具"),
+    )
+    command(
+        "清空波形测点",
+        partial(_menu, panel.tools, "清空波形测点"),
+        "trash",
+        "定位到清空菜单项，请核对后手动确认。",
+        ("清空", "清空同屏", "清空测点", "清空波形", "移除全部波形测点"),
+        blocked=no_point,
+    )
+
+    def parameters(number):
+        if number in panel.points:
+            panel.activate(number)
+            panel.details()
+
+    def visible(number, want):
+        if number in panel.points and want == (number in panel.hidden):
+            panel.toggle_point(number)
+
+    for number, spot in panel.points.items():
+        pin = f"P{number}"
+        command(
+            f"定位 {pin} · {spot.name}",
+            partial(panel.locate, number),
+            "probe",
+            spot.description,
+            (pin, f"定位{pin}", f"测点{pin}", f"{pin}定位", f"{pin}板图", f"{pin} {spot.obj.net}"),
+        )
+        command(
+            f"{pin} 测点通道",
+            partial(panel.channel_menu, number),
+            "scope",
+            "打开该测点的通道菜单，可切换通道或手动移除测点。",
+            (f"{pin}通道", f"查看{pin}通道", f"{pin}查看通道"),
+        )
+        command(
+            f"{pin} 参数与来源",
+            partial(parameters, number),
+            "info",
+            "查看该测点的板图参数、波形依据与来源。",
+            (f"{pin}参数", f"查看{pin}参数", f"{pin}来源"),
+        )
+        command(
+            f"移除测点 {pin}",
+            partial(channel_option, number, "移除此测点"),
+            "trash",
+            "定位到移除此测点菜单项，请核对后手动确认。",
+            (f"移除{pin}", f"删除{pin}", f"删除测点{pin}"),
+        )
+        for verb, want in (("显示", True), ("隐藏", False)):
+            command(
+                f"{verb} {pin} 曲线",
+                partial(visible, number, want),
+                "scope" if want else "eyeoff",
+                verb + "测点曲线和对应的板图标记。",
+                (f"{verb}{pin}", f"{pin}{verb}"),
+            )
 
 
 def _board(add, w):

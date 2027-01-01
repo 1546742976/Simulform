@@ -10,11 +10,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache, partial
 
-from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import QLineEdit
 
 from ..signals.lab import EXAMPLES, MODELS, recipe
-from .features import NEEDS_RUN, Feature
+from .features import NEEDS_RUN, Feature, _menu
 from .library import SYMBOLS, catalog
 
 BUSY = "请等待信号分析完成，或先取消计算。"
@@ -34,17 +33,6 @@ class Command:
     shortcut: str = ""
     capture: bool = False
     lab_only: bool = False
-
-
-def _menu(button, prefix=""):
-    """Leave the final selection to the user, especially for saves and removals."""
-    menu = button.menu()
-    menu.popup(button.mapToGlobal(QPoint(0, button.height())))
-    if prefix:
-        for action in menu.actions():
-            if action.text().startswith(prefix):
-                menu.setActiveAction(action)
-                break
 
 
 def _focus(lab, control):
@@ -223,6 +211,26 @@ def _hidden(model, field):
 def _commands():
     """Static metadata only. Capture validity and hidden controls are checked at dispatch."""
     group = "实验工具"
+    yield Command(
+        "link_board",
+        "板图同屏",
+        group,
+        "board",
+        "返回板图，在同屏区域查看本次时域波形。",
+        lambda lab: lab.link_board(),
+        (
+            "同屏",
+            "板图与波形同屏",
+            "联动波形",
+            "波形联动",
+            "波形同屏",
+            "同屏波形",
+            "返回板图查看波形",
+            "tong ping",
+        ),
+        shortcut="Ctrl+4",
+        lab_only=True,
+    )
     yield Command(
         "find",
         "查找实验",
@@ -774,6 +782,17 @@ def _blocked(lab, tool):
         return "" if lab.solver else "当前没有正在计算的实验。"
     if lab.solver:
         return BUSY
+    if key == "link_board":
+        scope = lab.results.scope
+        capture = scope.capture
+        if (
+            not lab.link.isEnabled()
+            or scope.stale
+            or not capture
+            or capture.axis != "time"
+            or len(capture.x) < 2
+        ):
+            return "请先按 F5 运行时域实验，再返回板图查看波形。"
     if key == "load" and (not lab.board_run or not lab.board_run.matches(lab.project, lab.project.index)):
         return "请返回板图，按 F5 运行当前工况。"
     if key == "routes" and not lab.route_action.isEnabled():
