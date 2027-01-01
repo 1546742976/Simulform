@@ -34,19 +34,23 @@ class Steps:
         return np.r_[self.events[:, 0] + start, self.events[:, 0] + start + rise]
 
     def evaluate(self, t, start, rise):
-        # Linear superposition of identical ramps using cumulative moments.
-        e = self.events
-        x = e[:, 0]
-        delay = t - start
-        left = np.searchsorted(x, delay - rise, side="right")
-        right = np.searchsorted(x, delay, side="right")
-        amplitudes = np.vstack((np.zeros((1, 5)), np.cumsum(e[:, 1:], axis=0)))
-        moments = np.vstack((np.zeros((1, 5)), np.cumsum(x[:, None] * e[:, 1:], axis=0)))
-        return (
-            amplitudes[left]
-            + ((amplitudes[right] - amplitudes[left]) * delay[:, None] - (moments[right] - moments[left]))
-            / rise
-        ).T
+        return evaluate_ramps(self.events, t, start, rise)
+
+
+def evaluate_ramps(events, t, start, rise):
+    """Superpose sorted finite-rise arrivals using cumulative moments."""
+    x = events[:, 0]
+    delay = t - start
+    left = np.searchsorted(x, delay - rise, side="right")
+    right = np.searchsorted(x, delay, side="right")
+    zero = np.zeros((1, events.shape[1] - 1))
+    amplitudes = np.vstack((zero, np.cumsum(events[:, 1:], axis=0)))
+    moments = np.vstack((zero, np.cumsum(x[:, None] * events[:, 1:], axis=0)))
+    return (
+        amplitudes[left]
+        + ((amplitudes[right] - amplitudes[left]) * delay[:, None] - (moments[right] - moments[left]))
+        / rise
+    ).T
 
 
 def conductors(pieces):
@@ -64,7 +68,7 @@ def conductors(pieces):
     return lines, boundaries
 
 
-def propagate(pieces, rs, rl, horizon, cancel=None):
+def propagate(pieces, rs, rl, horizon, cancel=None, *, observe=None):
     """Solve the causal lattice for a normalized unit step from a Thevenin source."""
     check_abort(cancel)
     lines, r = conductors(pieces)
@@ -81,8 +85,14 @@ def propagate(pieces, rs, rl, horizon, cancel=None):
     total = 0
 
     def enqueue(t, index, direction, wave):
+        if abs(wave) <= 1e-12:
+            return
+        if observe is not None:
+            # The wave may cross an interior probe before the observation
+            # window closes, even if it reaches the next boundary later.
+            observe(t, index, direction, wave)
         arrival = t + lines[index].delay
-        if arrival <= horizon and abs(wave) > 1e-12:
+        if arrival <= horizon:
             heapq.heappush(queue, (arrival, index, direction, wave))
 
     enqueue(0.0, 0, 1, launch)
