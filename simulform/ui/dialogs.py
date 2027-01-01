@@ -18,6 +18,42 @@ from ..board import DesignError
 from ..scenario import Heat, Link, Scenario, bounded
 from .style import btn, fill_table, label, layout, pane, row, table
 
+# The search catalogue and the dialog use the same keys, field captions and pages.
+MATERIAL = (
+    ("mesh_mm", "电网格步长 mm", "0.45", ("网格", "电气网格", "网格步长", "mesh")),
+    ("board_mm", "板厚 mm", "缺少层叠时 1.6", ("板厚", "PCB 厚度", "基板厚度")),
+    ("plating_um", "孔铜厚 µm", "参考 20", ("孔铜厚", "孔壁铜厚", "过孔镀层", "plating")),
+    ("rho20", "20 °C 铜电阻率 Ω·m", "1.724e-8", ("铜电阻率", "电阻率", "resistivity")),
+    ("tcr", "温度系数 1/°C", "0.00393", ("温度系数", "电阻温度系数", "铜温度系数")),
+    ("temperature_c", "温度 °C", "20", ("环境温度", "铜温", "初始温度", "ambient")),
+)
+THERMAL = (
+    ("thermal_mm", "热网格步长 mm", "1", ("热网格步长", "热网格", "thermal mesh")),
+    ("tolerance_c", "收敛温差 °C", "0.02", ("收敛温差", "热收敛", "tolerance")),
+    ("h_top", "顶面换热 W/(m²·K)", "10", ("顶面换热", "顶面换热系数", "顶部换热")),
+    ("h_bottom", "底面换热 W/(m²·K)", "10", ("底面换热", "底面换热系数", "底部换热")),
+    ("k_board", "基板导热 W/(m·K)", "0.3", ("基板导热", "基板导热系数")),
+    ("k_copper", "铜导热 W/(m·K)", "390", ("铜导热", "铜导热系数")),
+)
+
+
+def board_fields():
+    for page, entries in enumerate((MATERIAL, THERMAL)):
+        for key, title, _, words in entries:
+            yield key, page, "环境温度" if key == "temperature_c" else title, (*words, key, title)
+    yield "copper_um", 0, "铜厚", ("铜层厚度", "铜箔厚度", "层铜厚", "copper thickness")
+    yield "gaps_mm", 0, "介质厚度", ("层间距", "叠层间距", "介质层", "dielectric")
+    yield "air", 1, "散热条件", ("风冷", "自然对流", "强制风冷", "airflow")
+    yield "air_preset", 1, "填入参考换热系数", ("参考散热系数", "换热系数")
+    yield "heat", 1, "器件功耗", ("额外发热", "热源功率", "发热功率")
+    yield "add_heat", 1, "添加热源", ("添加器件发热", "新增热源")
+    yield "remove_heat", 1, "删除热源", ("移除热源",)
+    yield "links", 2, "串联电阻", ("首端焊盘", "末端焊盘", "阻值", "分流电阻")
+    yield "add_link", 2, "添加串联器件", ("新增串联器件", "添加串联电阻")
+    yield "remove_link", 2, "删除串联器件", ("删除串联电阻", "移除串联器件")
+    yield "search", 3, "搜索测点焊盘", ("搜索焊盘或网络", "测点搜索")
+    yield "probe_list", 3, "选择测点", ("添加测点", "删除测点", "设置探针")
+
 
 def footer(l, dialog, ok="确定"):
     row(l, None, btn("取消", fn=dialog.reject), btn(ok, fn=dialog.accept, style="primary"))
@@ -112,7 +148,9 @@ def table_controls(l, t, defaults):
         if t.currentRow() >= 0:
             t.removeRow(t.currentRow())
 
-    row(l, btn("添加", "plus", add), btn("删除所选", "trash", remove), None)
+    buttons = btn("添加", "plus", add), btn("删除所选", "trash", remove)
+    row(l, *buttons, None)
+    return buttons
 
 
 def optional_number(x):
@@ -168,29 +206,20 @@ class Options(QDialog):
             grid = QGridLayout()
             grid.setHorizontalSpacing(10)
             grid.setVerticalSpacing(5 if compact else 8)
-            for i, (key, title, example) in enumerate(entries):
+            for i, (key, title, example, _) in enumerate(entries):
                 pos = i // 2
                 col = i % 2 * 2
                 grid.addWidget(label(title), pos, col)
                 box = QLineEdit(optional_number(getattr(cfg, key)))
                 box.setPlaceholderText(example)
                 box.setToolTip(title)
+                box.setAccessibleName(title)
                 grid.addWidget(box, pos, col + 1)
                 self.inputs[key] = box
             layout_.addLayout(grid)
 
         main = page("层叠与材料")
-        inputs(
-            main,
-            [
-                ("mesh_mm", "电网格步长 mm", "0.45"),
-                ("board_mm", "板厚 mm", "缺少层叠时 1.6"),
-                ("plating_um", "孔铜厚 µm", "参考 20"),
-                ("rho20", "20 °C 铜电阻率 Ω·m", "1.724e-8"),
-                ("tcr", "温度系数 1/°C", "0.00393"),
-                ("temperature_c", "温度 °C", "20"),
-            ],
-        )
+        inputs(main, MATERIAL)
         main.addWidget(label("铜厚、介质厚度留空时读取原文件。过孔孔径按成品孔处理。", "sub", True))
 
         def cell(values, i):
@@ -224,18 +253,9 @@ class Options(QDialog):
         self.air.addItems(["自然对流", "强制风冷", "自定义"])
         self.air.setCurrentText(cfg.airflow)
         self.initial_air = self.air.currentText()
-        row(thermal, "散热条件", self.air, None, btn("填入参考换热系数", fn=self.apply_airflow))
-        inputs(
-            thermal,
-            [
-                ("thermal_mm", "热网格步长 mm", "1"),
-                ("tolerance_c", "收敛温差 °C", "0.02"),
-                ("h_top", "顶面换热 W/(m²·K)", "10"),
-                ("h_bottom", "底面换热 W/(m²·K)", "10"),
-                ("k_board", "基板导热 W/(m·K)", "0.3"),
-                ("k_copper", "铜导热 W/(m·K)", "390"),
-            ],
-        )
+        self.air_preset = btn("填入参考换热系数", fn=self.apply_airflow)
+        row(thermal, "散热条件", self.air, None, self.air_preset)
+        inputs(thermal, THERMAL)
         thermal.addWidget(
             label(
                 "环境温度使用材料页的温度。器件功耗按焊盘包络分摊，串联电阻的损耗已自动计入。", "sub", True
@@ -243,7 +263,7 @@ class Options(QDialog):
         )
         self.heat = edit_table(["器件位号", "额外发热 W"], [[x.ref, x.watts] for x in self.case.heat])
         thermal.addWidget(self.heat, 1)
-        table_controls(thermal, self.heat, ["", "0.1"])
+        self.add_heat, self.remove_heat = table_controls(thermal, self.heat, ["", "0.1"])
 
         links = page("串联器件")
         links.addWidget(
@@ -255,7 +275,7 @@ class Options(QDialog):
         )
         self.initial_links = contents(self.links)
         links.addWidget(self.links)
-        table_controls(links, self.links, ["", "", "", ""])
+        self.add_link, self.remove_link = table_controls(links, self.links, ["", "", "", ""])
         probes = page("测点")
         self.probe_list = QListWidget()
         self.search = QLineEdit()
@@ -276,6 +296,27 @@ class Options(QDialog):
             self.probe_list.addItem(item)
         self.search.textChanged.connect(self.filter_pads)
         footer(l, self, "应用配置")
+
+    def locate(self, key, layer=0):
+        """Focus a setting without changing the draft, including for destructive actions."""
+        if key in self.inputs:
+            control = self.inputs[key]
+            control.setFocus()
+            control.selectAll()
+        elif key in ("copper_um", "gaps_mm"):
+            self.stack.setFocus()
+            row = min(layer, self.stack.rowCount() - (2 if key == "gaps_mm" else 1))
+            if row >= 0:
+                self.stack.setCurrentCell(row, 4 if key == "gaps_mm" else 2)
+                self.stack.scrollToItem(self.stack.currentItem())
+        else:
+            control = getattr(self, key)
+            if key in ("heat", "links"):
+                if control.rowCount():
+                    control.setCurrentCell(0, control.columnCount() - 1)
+                else:
+                    control = self.add_heat if key == "heat" else self.add_link
+            control.setFocus()
 
     def filter_pads(self, s):
         for i in range(self.probe_list.count()):
