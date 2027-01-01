@@ -16,6 +16,8 @@ python -m simulform
 
 开发环境用 Qt 离屏运行交互测试。命令行可指定 `QT_QPA_PLATFORM=offscreen` 和 `SIMULFORM_THEME=dark`，然后用 `python -m simulform --smoke output/desktop.png`。默认演示板会运行三组工况，显示 J2.1、J3.1 的波形与两点压差，截取真实界面并退出。缺少任一波形或截图保存失败时返回非零退出码。指定外部板图时只运行该板的工况。X11 也可用 `xvfb-run -a python -m simulform --smoke output/desktop.png`。
 
+用 `python -m simulform examples/SF-01-pad-signals.sform --smoke output/pad-signals.png` 验证焊盘激励。程序会等待工况和已设置信号源的测点算完，检查每个对应测点都来自焊盘仿真，再保存同屏截图。用 `python -m pytest -q tests/test_pad_*.py` 在支持通配符的终端运行相关测试，或在 PowerShell 中使用 `python -m pytest -q -k "test_pad_" -m "not external"`。数值测试需要能找到 ngspice。
+
 ## 公开样板与数值对照
 
 获取外部数据和工具需要网络。只跑内置样例可省略这一节。脚本在 `.work` 放置原始板图和工具，`output` 存放本地报告。以下命令在全新项目中执行。已有对应目录时保留已有副本，先核对版本。对照环境还需要可选的 Triangle 等依赖，其许可见[第三方声明](../THIRD_PARTY.md)。
