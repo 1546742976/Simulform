@@ -14,7 +14,7 @@ python -m ruff check simulform scripts tests
 python -m simulform
 ```
 
-开发环境用 Qt 离屏运行交互测试。命令行可指定 `QT_QPA_PLATFORM=offscreen` 和 `SIMULFORM_THEME=dark`，然后用 `python -m simulform --smoke output/desktop.png`。桌面会在三组工况完成后截取真实界面并退出。X11 也可用 `xvfb-run -a python -m simulform --smoke output/desktop.png`。
+开发环境用 Qt 离屏运行交互测试。命令行可指定 `QT_QPA_PLATFORM=offscreen` 和 `SIMULFORM_THEME=dark`，然后用 `python -m simulform --smoke output/desktop.png`。默认演示板会运行三组工况，显示 J2.1、J3.1 的波形与两点压差，截取真实界面并退出。缺少任一波形或截图保存失败时返回非零退出码。指定外部板图时只运行该板的工况。X11 也可用 `xvfb-run -a python -m simulform --smoke output/desktop.png`。
 
 ## 公开样板与数值对照
 
