@@ -323,6 +323,30 @@ class Session:
         self.power = {}
         self.captures = OrderedDict()
         self.pins = None
+        self.pad_solver = None
+
+    def _driven(self, project, spots, selected, cancel):
+        """A physically connected user stimulus takes priority over inferred demos."""
+        if selected not in ("auto", "pads"):
+            return {}
+        from .pad_setup import circuits
+
+        setup = circuits(project)
+        groups = defaultdict(list)
+        for spot in spots:
+            groups[spot.obj.net].append(spot)
+        results = {}
+        for net, points in groups.items():
+            if net in setup:
+                if self.pad_solver is None:
+                    from .pad_transient import PadSolver
+
+                    self.pad_solver = PadSolver()
+                results.update(self.pad_solver.solve(project, setup[net], points, cancel))
+            elif selected == "pads":
+                for spot in points:
+                    results[spot.number] = Reading("焊盘激励", reason=f"请在 {net} 上添加信号源")
+        return results
 
     def _capture(self, project, source, cancel):
         if source.capture is not None:
@@ -349,6 +373,10 @@ class Session:
         routes=None,
         cancel=None,
     ):
+        spots = tuple(spots)
+        readings = self._driven(project, spots, selected, cancel)
+        if len(readings) == len(spots):
+            return readings
         sources = list(named_sources(project, live))
         demo = demo_sources(project.board)
         choices = {s.key: s for s in [*sources, *demo.values()]}
@@ -372,9 +400,11 @@ class Session:
                 for pin in endpoints(project, source.data):
                     by_net[pin.net].append(source)
 
-        readings, supplies, failed = {}, [], {}
+        supplies, failed = [], {}
         for spot in spots:
             check_abort(cancel)
+            if spot.number in readings:
+                continue
             net = spot.obj.net
             auto = selected == "auto"
             try:

@@ -219,7 +219,12 @@ class Project:
             idx = d.get("selected", 0)
             if type(idx) is not int or not 0 <= idx < len(cases):
                 raise DesignError("工程内工况编号无效")
-            return cls(board, cases, idx, analysis=d.get("analysis", {}))
+            project = cls(board, cases, idx, analysis=d.get("analysis", {}))
+            if "pad_signals" in project.analysis:
+                from .signals.pad_setup import circuits
+
+                circuits(project)
+            return project
         except (KeyError, TypeError, IndexError, AttributeError, OverflowError) as e:
             raise DesignError(f"工程结构无效 ({e})") from e
 
