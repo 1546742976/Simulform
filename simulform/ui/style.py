@@ -69,6 +69,7 @@ ICONS = {
     "help": '<circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 1 1 4.5 2.2Q12 12.4 12 14m0 3h.01"/>',
     "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-11v1"/>',
     "probe": '<path d="m4 20 5-5m-2-2 4 4L21 7l-4-4zM3 21l1-1"/>',
+    "disclosure": '<path d="m9 6 6 6-6 6"/>',
     "chevron": '<path d="m6 9 6 6 6-6"/>',
     "heat": '<path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0M12 8v9M18 5h3m-3 4h2"/>',
     "logo": '<rect x="1" y="1" width="22" height="22" rx="6" fill="#008c7b" stroke="none"/>'

@@ -31,6 +31,16 @@ def _show_dock(w, name, control):
         w.editor.scroll.ensureWidgetVisible(control)
 
 
+def _show_wiring(w, terminal=None):
+    _show_dock(w, "editor", w.editor.wiring_toggle)
+    if not w.editor.wiring_toggle.isChecked():
+        w.editor.wiring_toggle.click()
+    if terminal is not None:
+        terminal.setFocus()
+        w.editor.scroll.ensureWidgetVisible(terminal)
+        terminal.click()
+
+
 def _result(w, table):
     w.result.tabs.setCurrentWidget(table)
     _show_dock(w, "result", table)
@@ -289,7 +299,7 @@ def _board(add, w):
     add(
         "端子电压标注",
         "板图",
-        w.bar.tags.click,
+        w.bar.tags.trigger,
         "tag",
         "显示或隐藏板图上的端子电压。",
         ("标注", "电压标签", "labels"),
@@ -369,6 +379,15 @@ def _board(add, w):
         blocked="",
     )
     add(
+        "恢复默认布局",
+        "视图",
+        w.restore_layout,
+        "reset",
+        "退出专注模式，恢复默认的面板位置与大小。",
+        ("重置布局", "恢复面板", "reset layout", "还原界面"),
+        blocked="",
+    )
+    add(
         "切换深浅主题",
         "视图",
         w.toggle_theme,
@@ -426,12 +445,20 @@ def _settings(add, w):
             "定位到右侧的" + title + "。",
             words,
         )
+    add(
+        "端子连接",
+        "工况设置",
+        partial(_show_wiring, w),
+        "pins",
+        "展开电源与负载的正端、回流焊盘。",
+        ("端子", "接线", "接线设置", "wiring"),
+    )
     for (role, side), (button, _) in editor.pin_widgets.items():
         title = button.accessibleName()
         add(
             title,
             "端子",
-            button.click,
+            partial(_show_wiring, w, button),
             "pins",
             "选择同一网络上的一个或多个焊盘。",
             (

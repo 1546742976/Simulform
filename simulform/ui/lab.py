@@ -86,33 +86,40 @@ class SignalLab(QDialog):
         h.addWidget(glyph("scope", "teal", 25))
         self.title = label("信号与电路", "title")
         h.addWidget(self.title)
-        h.addSpacing(6)
-        h.addWidget(divider(True))
+        h.addSpacing(8)
+        picker = pane("segment")
+        choices = layout(picker, row=True, margin=1, spacing=1)
+        h.addWidget(picker)
         self.finder = btn("查找实验", "search", self.find, "flat", "搜索样例和工程中的实验  Ctrl+K")
-        h.addWidget(self.finder)
-        self.examples = btn("样例", "list", style="flat", tip="载入实验样例")
-        self.menu = QMenu(self)
+        choices.addWidget(self.finder)
+        self.sample_divider = divider(True)
+        choices.addWidget(self.sample_divider)
+        self.examples = btn("样例", style="flat", tip="按分类载入实验样例")
+        self.menu = QMenu("载入样例", self)
         self.populate()
         self.examples.setMenu(self.menu)
-        h.addWidget(self.examples)
-        self.bring = btn("导入", "open", self.load, "flat", "导入 Touchstone、网表或 JSON 实验  Ctrl+O")
+        choices.addWidget(self.examples)
+        self.saved = btn("工程实验", style="flat", tip="保存实验到当前工程或读取已存实验")
+        self.history = QMenu(self)
+        self.history.aboutToShow.connect(self.stored_menu)
+        self.saved.setMenu(self.history)
+        h.addWidget(self.saved)
+        self.bring = btn(
+            "导入", fn=self.load, style="flat", tip="导入 Touchstone、网表或 JSON 实验  Ctrl+O"
+        )
         h.addWidget(self.bring)
-        self.board = btn("从 PCB 提取", "board", style="flat", tip="从当前板图提取元件或负载")
+        self.board = btn("从 PCB 提取", style="flat", tip="从当前板图提取走线、元件或负载")
         bm = QMenu(self)
         self.route_action = bm.addAction("信号走线与回流…", self.route_dialog)
         bm.addAction("选择板上元件…", lambda: self.from_board("parts"))
         bm.addAction("负载阶跃…", lambda: self.from_board("load"))
         self.board.setMenu(bm)
         h.addWidget(self.board)
-        self.saved = btn("工程实验", "save", style="flat", tip="保存实验到当前工程或读取已存实验")
-        self.history = QMenu(self)
-        self.history.aboutToShow.connect(self.stored_menu)
-        self.saved.setMenu(self.history)
-        h.addWidget(self.saved)
         h.addStretch()
         self.exports = btn("导出", "export", style="flat", tip="导出实验、数据、报告或波形图")
         em = QMenu(self)
-        em.addAction("实验配置 JSON…", self.save_config)
+        em.addAction("实验配置 JSON…\tCtrl+Shift+S", self.save_config)
+        em.addSeparator()
         self.reports_action = em.addAction("波形、数据及报告…", self.export)
         self.network_action = em.addAction("Touchstone 网络…", self.network_save)
         self.network_action.setEnabled(False)
@@ -121,6 +128,7 @@ class SignalLab(QDialog):
         self.png_action.setEnabled(False)
         self.exports.setMenu(em)
         h.addWidget(self.exports)
+        h.addWidget(divider(True))
         self.sweep_button = btn(
             "多工况", "compare", self.sweep, "flat", "对比多组参数与波形   Ctrl+Shift+R"
         )
@@ -168,17 +176,21 @@ class SignalLab(QDialog):
         self.split.setSizes([323, 1050])
         footer = pane("strip")
         status = layout(footer, row=True, margin=(12, 5, 12, 5))
-        self.focus = btn("", "left", self.toggle, "mini", "显示或收起参数  Ctrl+1")
+        self.focus = btn("收起参数", "left", self.toggle, "mini", "显示或收起参数  Ctrl+1")
         status.addWidget(self.focus)
+        status.addWidget(divider(True))
         self.status = label("就绪", "state")
         status.addWidget(self.status)
         self.hint = ElidedLabel()
         status.addWidget(self.hint, 1)
-        self.engine = label("", "sub")
+        self.engine = ElidedLabel()
+        self.engine.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+        self.engine.setMaximumWidth(185)
         status.addWidget(self.engine)
         self.details = btn("查看详情", "info", self.more, "mini")
         self.details.hide()
         status.addWidget(self.details)
+        status.addWidget(divider(True))
         status.addWidget(btn("返回板图", "arrow", self.reject, "mini", "关闭信号与电路  Esc"))
         root.addWidget(footer)
         for key, action in [
@@ -210,20 +222,20 @@ class SignalLab(QDialog):
 
     def toggle(self):
         self.sidebar.setVisible(self.sidebar.isHidden())
+        self.focus.setText("显示参数" if self.sidebar.isHidden() else "收起参数")
         set_glyph(self.focus, "right" if self.sidebar.isHidden() else "left")
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
         if hasattr(self, "engine"):
-            wide = self.width() >= 1080
-            self.finder.setText("查找实验" if self.width() >= 960 else "")
-            self.engine.setVisible(self.width() >= 905)
-            self.board.setText("从 PCB 提取" if wide else "PCB")
-            self.saved.setText("工程实验" if wide else "")
-            self.bring.setText("导入" if wide else "")
-            self.sweep_button.setText("多工况" if self.width() >= 885 else "")
-            self.exports.setText("导出" if self.width() >= 915 else "")
-            self.title.setText("信号与电路" if self.width() >= 815 else "信号")
+            wide = self.width() >= 925
+            self.examples.setVisible(wide)
+            self.sample_divider.setVisible(wide)
+            self.bring.setVisible(wide)
+            self.saved.setText("工程实验" if wide else "文件")
+            tip = "保存实验到当前工程或读取已存实验" if wide else "导入实验、载入样例或管理工程实验"
+            self.saved.setToolTip(tip)
+            self.saved.setAccessibleName(tip)
 
     def status_text(self, txt, title, mode=""):
         self.hint.setText(str(txt).replace("\n", "   "))
@@ -299,6 +311,7 @@ class SignalLab(QDialog):
         self.changed = False
         self.invalidate()
         self.engine.clear()
+        self.engine.setToolTip("")
         self.status_text("检查输入参数，按 F5 运行分析", "就绪")
 
     def data(self):
@@ -437,6 +450,7 @@ class SignalLab(QDialog):
             self.png_action.setEnabled(True)
             self.network_action.setEnabled(bool(c.info.get("touchstone") or c.info.get("port")))
             self.engine.setText(str(c.info["engine"])[:80])
+            self.engine.setToolTip(self.engine.text())
             failures = failed_checks(c.info)
             if failures:
                 self.status_text("、".join(failures), f"{len(failures)} 项检查未通过", "warn")
@@ -462,10 +476,14 @@ class SignalLab(QDialog):
 
     def stored_menu(self):
         self.history.clear()
+        if self.bring.isHidden():
+            self.history.addAction("导入实验、网表或网络…\tCtrl+O", self.load)
+            self.history.addMenu(self.menu)
+            self.history.addSeparator()
         if self.reference:
             self.history.addAction("移除参考波形并重算", self.clear_trace)
             self.history.addSeparator()
-        self.history.addAction("保存实验到工程    Ctrl+S", self.store)
+        self.history.addAction("保存实验到工程\tCtrl+S", self.store)
         if self.entry is not None:
             self.history.addAction("另存一份实验", lambda: self.store(True))
             self.history.addAction("从工程移除此实验…", self.remove)

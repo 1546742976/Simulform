@@ -352,14 +352,14 @@ class Canvas(QWidget):
             self.draw_labels(p, t)
             p.restore()
             self.annotations(p, t)
+            face = "背面" if self.flipped else "正面"
+            layer = self.board.layers[self.layer].name
+            legend = f"{face}   ·   L{self.layer + 1}  {layer}"
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(LAYER_COLORS[self.layer % len(LAYER_COLORS)]))
+            p.drawRoundedRect(QRectF(17, 13, 10, 10), 3, 3)
             p.setPen(QColor("#c5d7e1"))
-            p.drawText(
-                17,
-                23,
-                ("背面" if self.flipped else "正面")
-                + f"   /   L{self.layer + 1}  "
-                + self.board.layers[self.layer].name,
-            )
+            p.drawText(35, 23, p.fontMetrics().elidedText(legend, Qt.ElideRight, self.width() - 52))
             width = int(pitch * 2)
             y = self.height() - 19
             if self.width() > 590 or not self.overlay:

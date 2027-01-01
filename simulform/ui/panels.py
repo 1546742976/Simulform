@@ -3,6 +3,7 @@
 from collections import Counter
 
 from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QFrame,
     QLineEdit,
@@ -15,7 +16,7 @@ from PySide6.QtWidgets import (
 from ..project import is_return, rail_voltage
 from ..results import display_value, summary_row
 from .canvas import LAYER_COLORS
-from .delegates import DropRow, NavRow
+from .delegates import ActiveRow, DropRow, NavRow
 from .style import btn, colors, divider, fill_table, glyph, icon, label, layout, row, set_glyph, table
 
 
@@ -32,18 +33,19 @@ class Navigator(QFrame):
         self.setMinimumWidth(181)
         self.setMaximumWidth(310)
         self.board = None
-        l = layout(self, margin=(12, 12, 12, 10), spacing=9)
+        l = layout(self, margin=(10, 9, 10, 8), spacing=7)
         row(
             l,
             glyph("layers", "teal", 18),
             label("铜层", "heading"),
             None,
-            btn("全显", fn=self.all_layers, style="mini"),
-            btn("单层", fn=self.one_layer, style="mini"),
+            btn("全显", fn=self.all_layers, style="mini", tip="显示全部铜层"),
+            btn("单层", fn=self.one_layer, style="mini", tip="仅显示当前铜层"),
             spacing=5,
         )
         self.layers = QListWidget()
         self.layers.setAccessibleName("铜层，按空格切换可见性")
+        self.layers.setUniformItemSizes(True)
         self.layers.setMouseTracking(True)
         self.layer_delegate = NavRow(self.layers, layer=True)
         self.layers.setItemDelegate(self.layer_delegate)
@@ -53,7 +55,7 @@ class Navigator(QFrame):
         row(l, glyph("wire", "teal", 18), label("网络与焊盘", "heading"), None, self.count)
         self.search = QLineEdit()
         self.search.setObjectName("search")
-        self.search.setPlaceholderText("搜索网络或引脚")
+        self.search.setPlaceholderText("网络、元件或引脚")
         self.search.setAccessibleName("搜索网络、元件、焊盘")
         self.search.setToolTip("查找网络、元件或引脚  Ctrl+F")
         self.find_icon = self.search.addAction(icon("search"), QLineEdit.LeadingPosition)
@@ -64,6 +66,10 @@ class Navigator(QFrame):
         self.nets.setMouseTracking(True)
         self.nets.setAccessibleName("网络列表与对应焊盘数")
         self.nets.setUniformItemSizes(True)
+        self.empty = label("无匹配项", "sub")
+        self.empty.setAlignment(Qt.AlignCenter)
+        self.empty.hide()
+        l.addWidget(self.empty)
         l.addWidget(self.nets, 1)
         self.diagnostics_button = btn("导入检查", "info", self.diagnostics.emit, "flat")
         l.addWidget(divider())
@@ -98,7 +104,7 @@ class Navigator(QFrame):
             item.setCheckState(Qt.Checked if i == 0 else Qt.Unchecked)
             self.layers.addItem(item)
         self.layers.setCurrentRow(0)
-        self.layers.setFixedHeight(min(212, 34 * len(b.layers) + 3))
+        self.fit_layers()
         self.layers.blockSignals(False)
         self.sizes = Counter(p.net for p in b.pads)
         self.search.clear()
@@ -106,6 +112,16 @@ class Navigator(QFrame):
         self.count.setText(str(len(b.nets)))
         set_glyph(self.diagnostics_button, "warn" if b.issues else "checkring")
         self.diagnostics_button.setText("导入检查" + (f" · {len(b.issues)} 条提示" if b.issues else ""))
+
+    def fit_layers(self):
+        # Reserve the search field and at least one row of nets on short displays.
+        height = self.layer_delegate.layer_height
+        rows = min(self.layers.count(), 6, max(1, (self.height() - 228) // height))
+        self.layers.setFixedHeight(height * rows)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.fit_layers()
 
     def filter(self, text):
         if not self.board:
@@ -122,7 +138,7 @@ class Navigator(QFrame):
                     else ("power", "orange")
                     if rail_voltage(net) or net.upper().startswith(("VBUS", "VCC", "VDD", "VIN", "VOUT"))
                     else ("scope", "teal")
-                    if net.startswith(("PWM", "UART", "SCL", "SDA", "SPI", "CAN"))
+                    if net.upper().startswith(("PWM", "UART", "SCL", "SDA", "SPI", "CAN"))
                     else ("wire", "quiet")
                 )
                 item.setData(Qt.UserRole + 1, (self.sizes[net], code, tone))
@@ -137,6 +153,8 @@ class Navigator(QFrame):
                     item.setToolTip(item.text())
                     self.nets.addItem(item)
         self.count.setText(str(self.nets.count()))
+        self.count.setToolTip(f"{self.nets.count()} 个匹配项" if s else f"{self.nets.count()} 个网络")
+        self.empty.setVisible(bool(s) and not self.nets.count())
 
     def locate(self, item):
         kind, key = item.data(Qt.UserRole)
@@ -169,6 +187,31 @@ class Navigator(QFrame):
         self.visibility.emit({max(0, self.layers.currentRow())})
 
 
+def _readings(widget, rows, formats):
+    """Right-align quantities and retain unrounded values in the cell tooltips."""
+
+    def display(value, fmt):
+        if fmt is None or isinstance(value, str):
+            return value
+        if value is None:
+            return "—"
+        return display_value(value, fmt) if isinstance(fmt, int) else format(value, fmt)
+
+    values = [[display(v, fmt) for v, fmt in zip(row, formats, strict=True)] for row in rows]
+    fill_table(widget, values)
+    for j, fmt in enumerate(formats):
+        header = widget.horizontalHeaderItem(j)
+        alignment = Qt.AlignVCenter | (Qt.AlignRight if fmt else Qt.AlignLeft)
+        header.setTextAlignment(alignment)
+        unit = header.text().rsplit(" ", 1)[-1]
+        for i, readings in enumerate(rows):
+            item = widget.item(i, j)
+            item.setTextAlignment(alignment)
+            value = readings[j]
+            if fmt and value is not None and not isinstance(value, str):
+                item.setToolTip(f"{value} {unit}")
+
+
 class ResultsPane(QFrame):
     choose = Signal(int)
     point = Signal(float, float, int, str)
@@ -181,12 +224,15 @@ class ResultsPane(QFrame):
         self.setMinimumHeight(139)
         l = layout(self)
         self.tabs = QTabWidget()
+        self.export_button = None
+        self._tab_size = None
+        self.tabs.setIconSize(QSize(15, 15))
         l.addWidget(self.tabs)
         self.compare = table(["工况", "电流 A", "最低 V", "压降 mV", "铜损 mW", "最高 °C"])
+        self.compare.setItemDelegateForColumn(0, ActiveRow(self.compare))
         self.compare.setItemDelegateForColumn(3, DropRow(self.compare))
-        self.compare.setAccessibleName("工况对比，选择一行切换工况")
         self.load = table(["负载", "电流 A", "供电 mV", "回流 mV", "电压 V", "压降 mV"])
-        self.branch = table(["过孔 / 元件", "网络", "跨层", "电流 mA", "A/mm²", "损耗 mW"])
+        self.branch = table(["过孔 / 元件", "网络", "跨层", "电流 mA", "密度 A/mm²", "损耗 mW"])
         self.probe = table(["测点", "网络", "铜层", "电位 V", "温度 °C"])
         self.peaks = table(["最近焊盘", "X mm", "Y mm", "板温 °C", "温升 °C"])
         self.detail = QTextBrowser()
@@ -201,6 +247,24 @@ class ResultsPane(QFrame):
         ]:
             self.tabs.addTab(w, title)
             w.setAccessibleName(title)
+            if w is not self.detail:
+                w.setStyleSheet("QHeaderView::section {padding: 2px 4px;}")
+                w.verticalHeader().setDefaultSectionSize(27)
+        for i, tip in enumerate(
+            (
+                "选择工况，比较回路压降、铜损和最高板温",
+                "查看供电与回流压降，点击定位负载焊盘",
+                "点击定位过孔或串联器件",
+                "点击定位测点焊盘",
+                "查看计算过程、假设和错误信息",
+            )
+        ):
+            self.tabs.setTabToolTip(i, tip)
+        self.compare.setAccessibleName("工况对比，选择一行切换工况")
+        for j, tip in enumerate(
+            ("工况名称", "电源电流 A", "最低负载电压 V", "最大回路压降 mV", "铜损 mW", "最高板温 °C")
+        ):
+            self.compare.horizontalHeaderItem(j).setToolTip(tip)
         self.recolor()
         self.peaks.cellClicked.connect(self.jump_peak)
         self.peaks.cellActivated.connect(self.jump_peak)
@@ -218,14 +282,33 @@ class ResultsPane(QFrame):
             q = self.hot[i]
             self.hotspot.emit(q["x_mm"], q["y_mm"])
 
+    def set_export_button(self, button):
+        self.export_button = button
+        button.setStyleSheet("QPushButton#flat { padding: 2px 7px; }")
+        self.tabs.setCornerWidget(button, Qt.TopRightCorner)
+        self.fit_tabs()
+
     def recolor(self):
-        self.tabs.setIconSize(QSize(15, 15))
-        for i, code in enumerate(["compare", "chip", "layers", "probe", "list", "heat"]):
-            self.tabs.setTabIcon(i, icon(code, colors()["muted"]))
+        self._tab_size = None
+        self.fit_tabs()
+
+    def fit_tabs(self):
+        width = self.width()
+        reserve = self.export_button.sizeHint().width() + 8 if self.export_button is not None else 0
+        size = 2 if width >= 560 + reserve else 1 if width >= 340 + reserve else 0
+        bar = self.tabs.tabBar()
+        if self._tab_size != size:
+            self._tab_size = size
+            pad = (3, 7, 9)[size]
+            bar.setStyleSheet(f"QTabBar::tab {{ padding: 6px {pad}px; margin: 0; }}")
+            for i, code in enumerate(("compare", "chip", "layers", "probe", "list", "heat")):
+                self.tabs.setTabIcon(i, icon(code, colors()["muted"]) if size == 2 else QIcon())
+        if self.export_button is not None:
+            self.export_button.setVisible(width >= bar.sizeHint().width() + reserve)
 
     def resizeEvent(self, event):
-        self.tabs.setIconSize(QSize(15, 15) if self.width() > 650 else QSize(0, 0))
         super().resizeEvent(event)
+        self.fit_tabs()
 
     def jump_branch(self, i, j):
         if 0 <= i < len(self.branches):
@@ -245,21 +328,12 @@ class ResultsPane(QFrame):
         for i, c in enumerate(p.cases):
             if i in runs and runs[i].matches(p, i):
                 v = summary_row(runs[i])
-                rows.append(
-                    [
-                        c.name,
-                        f"{v['amps']:.4g}",
-                        display_value(v["min_v"], 5),
-                        display_value(v["drop_mv"], 3),
-                        display_value(v["copper_mw"], 3),
-                        display_value(v["peak_c"], 2) if v["peak_c"] is not None else "—",
-                    ]
-                )
+                rows.append([c.name, v["amps"], v["min_v"], v["drop_mv"], v["copper_mw"], v["peak_c"]])
             else:
                 status = "待重算" if i in runs else "错误" if i in errors else "未计算"
-                rows.append([c.name, f"{sum(q.amps for q in c.loads):.4g}", status, "—", "—", "—"])
-        fill_table(self.compare, rows)
-        drops = [float(q[3]) if q[3] != "—" else 0 for q in rows]
+                rows.append([c.name, sum(q.amps for q in c.loads), status, None, None, None])
+        _readings(self.compare, rows, (None, ".4g", 5, 3, 3, 2))
+        drops = [q[3] or 0 for q in rows]
         largest = max(drops, default=0)
         for i, d in enumerate(drops):
             if largest > 0:
@@ -269,66 +343,61 @@ class ResultsPane(QFrame):
         valid = current and current.matches(p, p.index)
         m = current.meta if valid else {}
         self.hot = m.get("hotspots", [])
-        fill_table(
+        _readings(
             self.peaks,
-            [
-                [
-                    q["nearest_pad"],
-                    f"{q['x_mm']:.3f}",
-                    f"{q['y_mm']:.3f}",
-                    display_value(q["temperature_c"], 2),
-                    display_value(q["rise_c"], 2),
-                ]
-                for q in self.hot
-            ],
+            [[q["nearest_pad"], q["x_mm"], q["y_mm"], q["temperature_c"], q["rise_c"]] for q in self.hot],
+            (None, ".3f", ".3f", 2, 2),
         )
         self.tabs.setTabEnabled(5, bool(self.hot))
         self.tabs.setTabToolTip(
             5, "点击定位板上的局部温度峰值" if self.hot else "启用稳态温升并计算后显示有温升的热点"
         )
         self.load_pins = [q.positive[0] for q in p.case.loads if q.positive] if valid else []
-        fill_table(
+        _readings(
             self.load,
             [
                 [
                     q["name"],
-                    f"{q['amps']:.4g}",
-                    display_value(q["supply_drop_v"] * 1000, 4),
-                    display_value(q["return_drop_v"] * 1000, 4),
-                    display_value(q["voltage_v"], 6),
-                    display_value(q["drop_v"] * 1000, 4),
+                    q["amps"],
+                    q["supply_drop_v"] * 1000,
+                    q["return_drop_v"] * 1000,
+                    q["voltage_v"],
+                    q["drop_v"] * 1000,
                 ]
                 for q in m.get("loads", [])
             ],
+            (None, ".4g", 4, 4, 6, 4),
         )
         self.branches = sorted(m.get("branches", []), key=lambda d: -abs(d["current_a"]))
-        fill_table(
+        _readings(
             self.branch,
             [
                 [
                     b["id"],
                     b["net"],
                     f"{b['start']} → {b['end']}",
-                    f"{b['current_a'] * 1000:.4g}",
-                    f"{b['density_a_mm2']:.4g}" if b["density_a_mm2"] is not None else "—",
-                    f"{b['loss_w'] * 1000:.4g}",
+                    b["current_a"] * 1000,
+                    b["density_a_mm2"],
+                    b["loss_w"] * 1000,
                 ]
                 for b in self.branches
             ],
+            (None, None, None, ".4g", ".4g", ".4g"),
         )
         self.probes = m.get("probes", [])
-        fill_table(
+        _readings(
             self.probe,
             [
                 [
                     d["pin"],
                     d["net"],
                     f"L{d['layer']}" if d.get("layer") else "—",
-                    display_value(d["volts"], 6) if d["volts"] is not None else "未求解",
-                    display_value(d["temperature_c"], 2) if d["temperature_c"] is not None else "—",
+                    d["volts"] if d["volts"] is not None else "未求解",
+                    d["temperature_c"],
                 ]
                 for d in self.probes
             ],
+            (None, None, None, 6, 2),
         )
         if valid:
             lines = [
