@@ -115,6 +115,11 @@ class Run:
         )
         if temp is not None:
             fields["temp"] = temp.temp_c
+            # The last electrical solve precedes the thermal convergence check.
+            # Preserve the actual copper temperatures used for its resistances.
+            if e.sheet_temperature is not None:
+                fields["sheet_temperature"] = e.sheet_temperature
+                fields["barrel_temperature"] = e.barrel_temperature
         case = result.case
         import platform
 
@@ -160,6 +165,24 @@ class Run:
             heat=None,
             probes=[],
         )
+        # One driven load spans a single current mode. Preserve its rail
+        # origins and off-mesh voltages so a point query need not refactor G.
+        if sum(q.amps > 0 for q in case.loads) == 1:
+            high = nw.components == nw.components[nw.plus]
+            fields["supply"] = high[nw.nodes[:, 0]]
+            meta["electrodes"] = {
+                pid: (bool(high[n]), float(e.delta[n]))
+                for pid, n in nw.terminals.items()
+                if np.isfinite(e.volts[n])
+            }
+            fields["wall_delta"] = np.array(
+                [
+                    (high[b.a], e.delta[b.a], e.delta[b.b])
+                    for b in nw.branches
+                    if b.kind in ("via", "pth") and np.isfinite(e.volts[b.a])
+                ],
+                dtype=float,
+            ).reshape(-1, 3)
         if temp is not None:
             meta["heat"] = dict(
                 bounds=temp.bounds,
@@ -249,7 +272,8 @@ class Run:
             return float(t[i, j])
         return None
 
-    def probe(self, x, y, layer):
+    def locate(self, x, y, layer):
+        """Return the physical triangle and interpolation weights, if covered."""
         f = self.fields
         if not hasattr(self, "_trees"):
             self._trees = {}
@@ -281,15 +305,23 @@ class Run:
             weights = voltage_at(f["xy"][i], x, y)
             if weights is None or min(weights) < -1.0e-7:
                 continue
-            return dict(
-                net=self.meta["nets"][f["net"][i]],
-                volts=float(weights @ f["volts"][i]),
-                drop_mv=float(weights @ f["drop"][i]),
-                density=float(f["density"][i]),
-                loss_mw_mm2=float(f["loss"][i]),
-                temp_c=self.temperature(x, y),
-            )
+            return i, weights
         return None
+
+    def probe(self, x, y, layer):
+        hit = self.locate(x, y, layer)
+        if hit is None:
+            return None
+        f = self.fields
+        i, weights = hit
+        return dict(
+            net=self.meta["nets"][f["net"][i]],
+            volts=float(weights @ f["volts"][i]),
+            drop_mv=float(weights @ f["drop"][i]),
+            density=float(f["density"][i]),
+            loss_mw_mm2=float(f["loss"][i]),
+            temp_c=self.temperature(x, y),
+        )
 
 
 def write_rows(path, rows, columns=()):

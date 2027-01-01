@@ -42,6 +42,8 @@ class Electrical:
     kcl_error_a: float
     source_a: float
     port_resistance: list[tuple[float, float] | None]
+    sheet_temperature: np.ndarray | None = None
+    barrel_temperature: np.ndarray | None = None
 
     @property
     def loss_w(self):
@@ -157,7 +159,8 @@ def _potentials(matrix, free, nw, injection, total, solve):
     return delta, residual, kcl
 
 
-def solve_dc(board: Board, case: Scenario, nw: Network, temperatures=None, barrel_t=None):
+def solve_dc(board: Board, case: Scenario, nw: Network, temperatures=None, barrel_t=None, *, on_step=None):
+    """Optionally expose the fixed-temperature nodal response to 1 A at each active port."""
     cfg = case.settings
     mat = nw.materials
     temperatures = cfg.temperature_c if temperatures is None else temperatures
@@ -217,6 +220,12 @@ def solve_dc(board: Board, case: Scenario, nw: Network, temperatures=None, barre
                     inject(step, pos, neg, 1.0)
                     response, _, _ = _potentials(matrix, free, nw, step, 1.0, solve)
                     ports[i] = (-float(np.mean(response[pos])), float(np.mean(response[neg])))
+                    if on_step is not None:
+                        on_step(i, response)
+            elif on_step is not None:
+                # Single active load, or all loads wired directly to ideal source nodes.
+                for i in active:
+                    on_step(i, delta / case.loads[i].amps)
             del solve
         except DesignError:
             raise
@@ -261,6 +270,8 @@ def solve_dc(board: Board, case: Scenario, nw: Network, temperatures=None, barre
         kcl,
         float(residual[nw.plus]),
         ports,
+        temperatures if np.ndim(temperatures) else None,
+        br_t if np.ndim(br_t) else None,
     )
 
 
