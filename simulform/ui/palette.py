@@ -84,6 +84,9 @@ QFrame#bar{border-bottom:1px solid $edge}
 QFrame#line{background:$edge;border:0}
 QFrame#strip{background:$tint;border-bottom:1px solid $edge}
 QFrame#segment{background:$surface;border:1px solid $edge;border-radius:8px}
+QFrame#featureList{background:$base;border:1px solid $line;border-radius:10px}
+QLabel#keyCap{font-size:11px;color:$muted;background:$badge;border:1px solid $edge;border-radius:4px;padding:1px 5px}
+QLabel#sub[blocked="true"]{color:$warn}
 QFrame#well{background:$tint;border:1px solid $edge;border-radius:9px}
 QLabel#brand{font-size:21px;font-weight:700;color:$bold}
 QLabel#title{font-size:15px;font-weight:650;color:$bold}

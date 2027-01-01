@@ -6,9 +6,10 @@ import json
 import re
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QProcess, QProcessEnvironment, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -35,7 +36,9 @@ from ..results import Run, export_reports
 from .canvas import Canvas
 from .controls import Editor
 from .exports import new_folder, output_file, write_png
+from .features import features
 from .panels import Navigator, ResultsPane
+from .quickfind import QuickFind
 from .style import btn, divider, icon, label, layout, pane, row, set_glyph, state, theme
 from .workspace import BoardTools, ElidedLabel
 
@@ -172,9 +175,7 @@ class Window(QMainWindow):
         h.addWidget(mark)
         self.brand = label("Simulform", "brand")
         h.addWidget(self.brand)
-        h.addSpacing(6)
         h.addWidget(divider(True))
-        h.addSpacing(5)
         self.doc = QWidget()
         self.doc.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         head = layout(self.doc, spacing=2)
@@ -186,6 +187,8 @@ class Window(QMainWindow):
         self.stats = ElidedLabel("sub")
         head.addWidget(self.stats)
         h.addWidget(self.doc, 1)
+        self.quick = QuickFind(self, lambda: features(self, SAMPLES))
+        h.addWidget(self.quick)
         self.open_button = btn(
             "打开", "open", self.open_dialog, "flat", "打开设计、工程或信号实验  Ctrl+O", 17
         )
@@ -229,6 +232,16 @@ class Window(QMainWindow):
         self.tools_menu.addSeparator()
         self.tools_menu.addAction("仿真组件与自检…", self.components)
         h.addWidget(self.tools)
+        self.guide = None
+        self.help_button = btn("Help", "help", style="flat", tip="Help · 帮助与功能速查  F1", size=18)
+        self.help_menu = QMenu(self)
+        self.help_menu.addAction("功能速查\tCtrl+P", lambda: self.quick.begin())
+        self.help_menu.addAction("使用帮助\tF1", self.help)
+        self.help_menu.addAction("键盘快捷键", lambda: self.help("keys"))
+        self.help_menu.addSeparator()
+        self.help_menu.addAction("关于 Simulform", lambda: self.help("about"))
+        self.help_button.setMenu(self.help_menu)
+        h.addWidget(self.help_button)
         self.theme_switch = btn(
             "",
             "light" if QApplication.instance().dark else "dark",
@@ -325,6 +338,8 @@ class Window(QMainWindow):
             ("Ctrl+2", lambda: self.toggle_dock("result")),
             ("Ctrl+3", lambda: self.toggle_dock("editor")),
             ("Ctrl+F", self.search),
+            ("Ctrl+P", self.quick.begin),
+            ("F1", self.help),
             ("Ctrl+L", self.signals),
             ("Ctrl+K", self.find_lab),
             ("Ctrl+Shift+L", self.toggle_theme),
@@ -341,10 +356,29 @@ class Window(QMainWindow):
         if start_demo:
             QTimer.singleShot(0, self.all_cases)
 
+    def help(self, page="start"):
+        from .guide import Guide
+
+        if self.quick.hasFocus():
+            self.quick.dismiss()
+        if self.guide is None:
+            self.guide = Guide(self)
+            self.guide.lookup.connect(self.help_lookup)
+        self.guide.show_page(page)
+        self.guide.showNormal()
+        self.guide.raise_()
+        self.guide.activateWindow()
+
+    def help_lookup(self, word):
+        self.guide.hide()
+        self.activateWindow()
+        QTimer.singleShot(0, lambda: self.quick.begin(word))
+
     def toggle_theme(self):
         app = QApplication.instance()
         theme(app, not app.dark)
         set_glyph(self.theme_switch, "light" if app.dark else "dark")
+        self.quick.recolor()
         self.nav.recolor()
         self.result.recolor()
         self.message("已切换为深色主题" if app.dark else "已切换为浅色主题")
@@ -372,7 +406,13 @@ class Window(QMainWindow):
 
     def adapt_layout(self):
         w = self.width()
-        self.brand.setVisible(w >= 940)
+        compact = w < 1000
+        pad = 8 if compact else 12 if w < 1400 else 16
+        self.top.layout().setSpacing(2 if compact else 5 if w < 1400 else 8)
+        self.top.layout().setContentsMargins(pad, 10, pad, 10)
+        self.brand.setVisible(w >= 1110)
+        self.quick.setFixedWidth(max(117, min(235, w // 7 + (12 if w >= 1000 else 4))))
+        self.help_button.setIconSize(self.tools.iconSize() if not compact else QSize(0, 0))
         self.local.setVisible(w >= 1050)
         for b, text in (
             (self.open_button, "打开"),
@@ -380,9 +420,9 @@ class Window(QMainWindow):
             (self.projects, "工程"),
             (self.export_button, "导出"),
         ):
-            b.setText(text if w >= 1110 else "")
-        self.tools.setText("分析工具" if w >= 980 else "")
-        self.lab_button.setText("信号与电路" if w >= 1200 else "信号" if w >= 820 else "")
+            b.setText(text if w >= 1250 else "")
+        self.tools.setText("分析工具" if w >= 1040 else "")
+        self.lab_button.setText("信号与电路" if w >= 1340 else "信号" if w >= 880 else "")
         self.bar.full.setChecked(self.focus_mode)
         for key, widget in self.docks.items():
             show = self.dock_state[key]
@@ -393,6 +433,7 @@ class Window(QMainWindow):
             if self.focus_mode:
                 show = False
             widget.setVisible(show)
+        self.quick.reposition()
         self.view.update()
 
     def resizeEvent(self, event):
@@ -437,6 +478,7 @@ class Window(QMainWindow):
         self.message(
             "已打开本地板图，请核对端子、电压与负载电流" if b.source else "滚轮缩放，按住拖动，单击查看网络"
         )
+        self.quick.reload()
         self.imported.emit()
 
     def title(self):
@@ -474,6 +516,7 @@ class Window(QMainWindow):
             )
         self.editor.readings.set_run(r if valid else None)
         self.bar.sync(self.view.kind, r if valid else None)
+        self.quick.reload()
 
     def mode(self, key):
         self.view.set_field(key)
@@ -706,7 +749,7 @@ class Window(QMainWindow):
         if key is not None:
             self.signals(key)
 
-    def signals(self, key="step"):
+    def signals(self, key="step", *, tool=None):
         if isinstance(key, bool):
             key = "step"
         if self.reader or self.job:
@@ -714,7 +757,16 @@ class Window(QMainWindow):
             return
         from .lab import SignalLab
 
-        if isinstance(key, int):
+        if tool:
+            d = SignalLab(self, key, autorun=False)
+            if tool == "sweep":
+                action = d.sweep
+            elif tool == "routes":
+                action = d.route_dialog
+            else:
+                action = partial(d.from_board, tool)
+            QTimer.singleShot(0, d, action)
+        elif isinstance(key, int):
             d = SignalLab(self, autorun=False)
             d.reopen(key)
         elif isinstance(key, Path):
@@ -814,6 +866,7 @@ class Window(QMainWindow):
         set_glyph(self.all_button, "stop" if stopping else "play")
         self.all_button.style().unpolish(self.all_button)
         self.all_button.style().polish(self.all_button)
+        self.quick.reload()
 
     def start(self, indices):
         if self.job or self.reader:
@@ -925,6 +978,8 @@ class Window(QMainWindow):
             proc = self.job
             self.stop()
             proc.waitForFinished(3000)
+        if self.guide is not None:
+            self.guide.close()
         event.accept()
 
 

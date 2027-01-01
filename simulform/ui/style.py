@@ -66,6 +66,7 @@ ICONS = {
     "board": '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 8h4v4h4m-4 0v5"/><circle cx="7" cy="8" r="1"/><circle cx="17" cy="12" r="1"/>',
     "gear": '<path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/>',
     "chart": '<path d="M3 3v17h18M6 13h3V6h4v10h4v-6h4"/>',
+    "help": '<circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 1 1 4.5 2.2Q12 12.4 12 14m0 3h.01"/>',
     "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-11v1"/>',
     "probe": '<path d="m4 20 5-5m-2-2 4 4L21 7l-4-4zM3 21l1-1"/>',
     "chevron": '<path d="m6 9 6 6 6-6"/>',

@@ -1,0 +1,211 @@
+"""Offline, modeless help for the PCB workspace and the signal lab."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QDialog, QGridLayout, QScrollArea, QTabWidget
+
+from .. import __version__
+from .style import btn, divider, glyph, label, layout, pane, row
+
+
+class Guide(QDialog):
+    lookup = Signal(str)
+
+    def __init__(self, parent, *, page="start"):
+        super().__init__(parent)
+        self.setWindowTitle("帮助中心 · Simulform")
+        area = self.screen().availableGeometry()
+        self.resize(min(670, area.width() - 40), min(615, area.height() - 40))
+        root = layout(self, spacing=0)
+        header = pane("bar")
+        root.addWidget(header)
+        search = btn("功能速查   Ctrl+P", "search", self.search, "secondary")
+        QShortcut(QKeySequence("Ctrl+P"), self, activated=self.search)
+        row(
+            layout(header, margin=(18, 10, 18, 10)),
+            glyph("logo", size=28),
+            label("帮助中心", "title"),
+            None,
+            search,
+        )
+        self.tabs = QTabWidget()
+        self.tabs.setAccessibleName("帮助主题")
+        root.addWidget(self.tabs, 1)
+        self.pages = {}
+        for key, name, fill in (
+            ("start", "快速上手", self.start),
+            ("keys", "快捷键", self.keys),
+            ("about", "关于", self.about),
+        ):
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setAccessibleName(name)
+            surface = pane()
+            body = layout(surface, margin=(20, 16, 20, 16), spacing=11)
+            fill(body)
+            body.addStretch()
+            scroll.setWidget(surface)
+            self.tabs.addTab(scroll, name)
+            self.pages[key] = scroll
+        row(
+            root,
+            (
+                label("模糊搜索可试「导检」或「i2c」。用 ↑ ↓ 选择，按回车打开，按 Esc 退出。", "sub", True),
+                1,
+            ),
+            btn("关闭", fn=self.close),
+        ).setContentsMargins(18, 10, 18, 10)
+        self.show_page(page)
+
+    def show_page(self, page):
+        scroll = self.pages.get(page, self.pages["start"])
+        self.tabs.setCurrentWidget(scroll)
+        scroll.verticalScrollBar().setValue(0)
+        self.tabs.tabBar().setFocus()
+
+    def search(self):
+        self.lookup.emit("")
+
+    def keyword(self, word):
+        button = btn(word, "search", lambda: self.lookup.emit(word), tip="在功能速查中搜索「" + word + "」")
+        button.setMinimumWidth(104)
+        return button
+
+    def start(self, body):
+        for code, title, text, term in [
+            (
+                "board",
+                "先跑一次演示板",
+                (
+                    "打开双路供电演示板。算完后，在「工况对比」点「满载」。"
+                    "此时电流为 2\u00a0A，回路压降约为 44.87\u00a0mV。"
+                ),
+                "演示板",
+            ),
+            (
+                "open",
+                "换成自己的板",
+                (
+                    "把立创 EDA 或 Altium Designer 板图拖到主页，检查层数、网络和铺铜。"
+                    "核对电源电压、正端和回流端，再填写负载电流。"
+                ),
+                "导入检查",
+            ),
+            (
+                "power",
+                "查看压降、电流密度和温升",
+                (
+                    "要看温升，先勾选「稳态温升」。按 F5 计算当前工况，"
+                    "在板图上方切换显示量，移动鼠标查看局部读数。"
+                ),
+                "压降",
+            ),
+            (
+                "export",
+                "对比两组工况并导出",
+                (
+                    "复制工况，修改负载电流，按 F6 运行全部。选「导出 → 报告和数据」，"
+                    "打开 report.html 查看交互板图。"
+                ),
+                "报告",
+            ),
+            (
+                "scope",
+                "试做一个信号实验",
+                (
+                    "打开「RC 充电」，按 F5 运行。左键和右键分别放置游标 A、B。"
+                    "把 C1 从 1u 改成 2u 再运行，比较电压上升速度。"
+                ),
+                "RC 充电",
+            ),
+        ]:
+            if body.count():
+                body.addWidget(divider())
+            line = layout(row=True, spacing=12)
+            body.addLayout(line)
+            line.addWidget(glyph(code, "teal", 20), 0, Qt.AlignTop)
+            description = layout(spacing=3)
+            line.addLayout(description, 1)
+            description.addWidget(label(title, "heading", True))
+            description.addWidget(label(text, wrap=True))
+            line.addWidget(self.keyword(term))
+
+    def keys(self, body):
+        def section(title, bindings):
+            body.addWidget(label(title, "heading"))
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(10)
+            grid.setVerticalSpacing(7)
+            for i, (key, action) in enumerate(bindings):
+                r, side = divmod(i, 2)
+                grid.addWidget(label(key, "badge"), r, 2 * side, Qt.AlignRight)
+                grid.addWidget(label(action, wrap=True), r, 2 * side + 1)
+            grid.setColumnStretch(1, 1)
+            grid.setColumnStretch(3, 1)
+            body.addLayout(grid)
+
+        section(
+            "主页",
+            [
+                ("F1", "帮助中心"),
+                ("Ctrl+P", "功能速查"),
+                ("Ctrl+F", "查找网络、元件或引脚"),
+                ("Ctrl+K", "查找实验"),
+                ("Ctrl+O", "打开文件"),
+                ("Ctrl+S", "保存工程"),
+                ("Ctrl+L", "打开信号与电路"),
+                ("Ctrl+Shift+L", "切换深浅主题"),
+                ("F5", "运行当前工况"),
+                ("F6", "运行全部或停止计算"),
+                ("Esc", "取消计算或取点"),
+                ("F11", "切换专注板图"),
+                ("Ctrl+1", "显示或收起图层与网络"),
+                ("Ctrl+2", "显示或收起结果"),
+                ("Ctrl+3", "显示或收起工况"),
+                ("T", "切换端子电压标注"),
+                ("F", "显示整板"),
+                ("B", "翻面"),
+            ],
+        )
+        body.addWidget(divider())
+        section(
+            "信号与电路窗口",
+            [
+                ("Ctrl+K", "查找实验"),
+                ("Ctrl+O", "导入实验或网表"),
+                ("Ctrl+S", "将实验加入工程"),
+                ("Ctrl+Shift+S", "保存实验设置为 JSON"),
+                ("F5", "运行或取消分析"),
+                ("Ctrl+Shift+R", "对比多组参数"),
+                ("Ctrl+1 或 F11", "显示或收起参数"),
+            ],
+        )
+
+    def about(self, body):
+        row(body, glyph("logo", size=34), label("Simulform", "brand"), label(__version__, "tag"), None)
+        body.addWidget(label("在本机计算 PCB 供电与温升，分析信号、电路和固件。", wrap=True))
+        body.addWidget(divider())
+        body.addWidget(label("检查仿真组件", "heading"))
+        body.addWidget(
+            label(
+                "进入「仿真组件与自检」，点「基础自检」验证内置样例。"
+                "使用 Renode、PICSimLab 或 openEMS 时，可在同一窗口分别自检。",
+                wrap=True,
+            )
+        )
+        row(body, self.keyword("自检"), None)
+        body.addWidget(divider())
+        body.addWidget(label("离线文档", "heading"))
+        body.addWidget(
+            label(
+                "便携版的 docs 文件夹内有入门手册 quickstart.md、信号实验指南 signals.md "
+                "和固件联调指南 firmware.md。",
+                wrap=True,
+            )
+        )
+        body.addWidget(divider())
+        body.addWidget(label("许可与署名", "heading"))
+        body.addWidget(label("© 2026 1546742976   ·   MIT + No Capture (MITNC-1.1)", wrap=True))
+        body.addWidget(label("许可全文见 LICENSE，第三方组件的许可与来源见 THIRD_PARTY.md。", "sub", True))
