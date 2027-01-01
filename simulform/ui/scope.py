@@ -8,9 +8,10 @@ from collections import defaultdict
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtWidgets import QSizePolicy
 
 from ..signals.report import PALETTE, engineering, limits, thin
+from .probecard import ProbeSurface
 
 
 def divisions(lo, hi, target):
@@ -25,7 +26,7 @@ def divisions(lo, hi, target):
     return np.arange(first, last + 1, dtype=float) * step
 
 
-class Scope(QWidget):
+class Scope(ProbeSurface):
     cursorMoved = Signal()
 
     def __init__(self):
@@ -34,7 +35,7 @@ class Scope(QWidget):
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAccessibleName("示波器，左键移动游标 A，右键移动游标 B，滚轮缩放，双击复位")
-        self.setToolTip("左键移动 A，右键移动 B，滚轮缩放，中键平移，双击复位")
+        self.setToolTip("左键移动 A，右键移动 B，滚轮缩放，中键平移，双击复位，Esc 隐藏读数")
         self.setCursor(Qt.CrossCursor)
         self.capture = None
         self.drag = None
@@ -49,10 +50,15 @@ class Scope(QWidget):
         self.pending = "运行分析后在这里查看波形"
         self.comparison = {}
         self.markers = []
+        self.probe_line = None
+        self.probe_y = 0.5
         self.setMouseTracking(True)
 
     def set_capture(self, capture):
         self.capture = capture
+        self.active = 0
+        self.drag = None
+        self.probe_line = None
         self.stale = False
         self.comparison = {}
         self.curves = capture.channels() if capture else {}
@@ -65,6 +71,7 @@ class Scope(QWidget):
         self.fit()
 
     def fit(self):
+        self.clear_probe()
         self.start = float(self.x[0])
         self.stop = float(self.x[-1]) if len(self.x) > 1 else self.start + 1
         span = self.stop - self.start
@@ -75,6 +82,9 @@ class Scope(QWidget):
 
     def set_selected(self, keys):
         self.selected = [k for k in keys if k in self.curves]
+        if not self.selected or (self.probe_line and self.probe_line[0] not in self.selected):
+            self.clear_probe()
+            self.probe_line = None
         self.update()
         self.cursorMoved.emit()
 
@@ -87,9 +97,26 @@ class Scope(QWidget):
         out = []
         for k in self.selected:
             v, unit = self.curves[k]
-            a, b = np.interp(self.cursors, self.x, v)
+            a, b = self.values_at(self.cursors, v, unit)
             out.append([k, engineering(a, unit, 6), engineering(b, unit, 6), engineering(b - a, unit, 6)])
         return out
+
+    def values_at(self, positions, values, unit):
+        # ADC codes remain latched until the next sample. Never interpolate a fractional code.
+        if unit == "code":
+            return values[np.maximum(0, np.searchsorted(self.x, positions, side="right") - 1)]
+        return np.interp(positions, self.x, values)
+
+    def reopen_probe(self):
+        if not self.capture or self.stale or not self.selected:
+            return False
+        if len(self.x) > 1 and not self.start <= self.cursors[self.active] <= self.stop:
+            center = self.cursors[self.active]
+            radius = (self.stop - self.start) / 2
+            self.window(center - radius, center + radius)
+        self.probe_visible = True
+        self.update()
+        return True
 
     def cursor_summary(self):
         if self.capture and self.capture.axis == "frequency" and len(self.x) == 1:
@@ -127,6 +154,8 @@ class Scope(QWidget):
         span = max((self.x[-1] - self.x[0]) / 100000, min(stop - start, self.x[-1] - self.x[0]))
         self.start = max(self.x[0], min(start, self.x[-1] - span))
         self.stop = self.start + span
+        if self.probe_visible and not self.start <= self.cursors[self.active] <= self.stop:
+            self.clear_probe()
         self.update()
 
     def zoom(self, factor, px=None):
@@ -142,7 +171,13 @@ class Scope(QWidget):
         self.fit()
 
     def mousePressEvent(self, e):
-        if len(self.x) < 2:
+        if not self.capture or self.stale or not self.selected:
+            return
+        self.setFocus(Qt.MouseFocusReason)
+        if len(self.x) == 1:
+            self.probe_line = None
+            self.probe_y = e.position().y() / self.height()
+            self.reopen_probe()
             return
         if e.button() == Qt.MiddleButton:
             self.drag = 2
@@ -164,6 +199,9 @@ class Scope(QWidget):
             self.window(self.start + self.anchor - x, self.stop + self.anchor - x)
         else:
             self.cursors[self.drag] = max(self.start, min(x, self.stop))
+            self.probe_line = None
+            self.probe_y = e.position().y() / self.height()
+            self.probe_visible = True
             self.update()
             self.cursorMoved.emit()
 
@@ -182,11 +220,12 @@ class Scope(QWidget):
                 self.stop,
             )
             self.cursorMoved.emit()
-            self.update()
+            self.reopen_probe()
         elif e.key() == Qt.Key_Home:
             self.fit()
         elif e.key() in (Qt.Key_A, Qt.Key_B):
             self.active = int(e.key() == Qt.Key_B)
+            self.reopen_probe()
         else:
             super().keyPressEvent(e)
 
@@ -225,6 +264,8 @@ class Scope(QWidget):
             return
         height = min(113, rect.height() // max(1, len(self.selected)))
         top = rect.top() + (rect.height() - height * len(self.selected)) * 0.25
+        chosen = min(len(self.selected) - 1, max(0, int((self.probe_y * self.height() - top) / height)))
+        pos = QPointF(rect.center().x(), top + (chosen + 0.5) * height)
         pads = self.capture.info.get("board", {}).get("mapping", {})
         for i, name in enumerate(self.selected):
             y = top + i * height
@@ -255,6 +296,8 @@ class Scope(QWidget):
                 length = (value / limit if limit else 0.0) * line.width() * 0.5
                 mid = line.center().x()
                 y_bar = line.center().y() + min(height * 0.26, 18)
+                if i == chosen:
+                    pos = QPointF(mid + length, y_bar)
                 p.setPen(Qt.NoPen)
                 p.setBrush(QColor("#273c50"))
                 p.drawRoundedRect(QRectF(line.left(), y_bar, line.width(), 7), 3, 3)
@@ -262,10 +305,31 @@ class Scope(QWidget):
                 p.drawRoundedRect(QRectF(min(mid, mid + length), y_bar, abs(length), 7), 3, 3)
                 p.setPen(QPen(QColor("#b0c5d2"), 1.5))
                 p.drawLine(QPointF(mid, y_bar - 4), QPointF(mid, y_bar + 11))
+        if self.probe_visible:
+            name = self.selected[chosen]
+            self.probe_line = name, False
+            values, unit = self.curves[name]
+            axis = (
+                "直流工作点"
+                if self.capture.axis == "point"
+                else engineering(self.capture.x[0], self.capture.x_unit, 8)
+            )
+            self.draw_probe(
+                p,
+                QRectF(self.rect()),
+                pos,
+                axis + "   ·   采样点",
+                name,
+                engineering(values[0], unit, 8),
+                PALETTE[list(self.curves).index(name) % len(PALETTE)],
+            )
 
     def render_curves(self, p):
         box = self.area()
         cap = self.capture
+        cur = self.cursors[self.active]
+        pointing = self.probe_visible and self.start <= cur <= self.stop
+        nearest = None
         groups = defaultdict(list)
         for k in self.selected:
             groups[self.curves[k][1]].append(k)
@@ -333,7 +397,17 @@ class Scope(QWidget):
                 for alt in [False, True]:
                     if alt and name not in self.comparison:
                         continue
-                    y = self.comparison[name][sel] if alt else self.curves[name][0][sel]
+                    samples = self.comparison[name] if alt else self.curves[name][0]
+                    y = samples[sel]
+                    if pointing:
+                        value = self.values_at(cur, samples, unit)
+                        if math.isfinite(value):
+                            py = region.top() + (hi - value) / span * region.height()
+                            distance = abs(self.probe_y * self.height() - py)
+                            if self.probe_line == (name, alt):
+                                distance = -1
+                            if nearest is None or distance < nearest[0]:
+                                nearest = (distance, name, alt, value, unit, color, py)
                     if alt:
                         valid = np.flatnonzero(np.isfinite(y))
                         if len(valid) < 2:
@@ -354,9 +428,10 @@ class Scope(QWidget):
                             Qt.RoundJoin,
                         )
                     )
-                    p.drawPolyline(
-                        QPolygonF([QPointF(px, py) for px, py in zip(xx[indices], yp, strict=True)])
-                    )
+                    xp = xx[indices]
+                    if unit == "code":
+                        xp, yp = np.repeat(xp, 2)[1:], np.repeat(yp, 2)[:-1]
+                    p.drawPolyline(QPolygonF([QPointF(px, py) for px, py in zip(xp, yp, strict=True)]))
             key = cap.info.get("marker_channel")
             if key in names and cap.events:
                 events = [
@@ -395,3 +470,23 @@ class Scope(QWidget):
             p.drawRoundedRect(tag, 3, 3)
             p.setPen(QColor("#101e2c"))
             p.drawText(tag, Qt.AlignCenter, "AB"[i])
+        if nearest:
+            _, name, alt, value, unit, color, py = nearest
+            self.probe_line = name, alt
+            cur = self.cursors[self.active]
+            i = np.searchsorted(self.x, cur)
+            exact = i < len(self.x) and self.x[i] == cur
+            axis = cap.x[i] if exact else self.position(cur)
+            kind = "采样点" if exact else "保持值" if unit == "code" else "插值"
+            if alt:
+                kind = "对比虚线"
+            heading = f"{'AB'[self.active]}    {engineering(axis, cap.x_unit, 8)}   ·   {kind}"
+            self.draw_probe(
+                p,
+                QRectF(self.rect()),
+                QPointF(self.sx(cur), py),
+                heading,
+                name,
+                engineering(value, unit, 8),
+                color,
+            )

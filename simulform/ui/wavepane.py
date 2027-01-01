@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import numpy as np
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
     QHeaderView,
+    QMenu,
     QPlainTextEdit,
     QScrollArea,
     QSizePolicy,
@@ -22,7 +23,7 @@ from ..signals.report import LABELS, PALETTE, engineering, failed_checks
 from .chartview import ChartView
 from .palette import colors
 from .scope import Scope
-from .style import btn, divider, fill_table, label, layout, pane, table
+from .style import btn, fill_table, label, layout, pane, table
 from .workspace import ElidedLabel
 
 
@@ -83,10 +84,16 @@ def statistics(c):
 
 
 class WavePane(QWidget):
+    detailsChanged = Signal(bool)
+
     def __init__(self, *, inspect_only=False, compact=False):
         super().__init__()
         self.inspect_only = inspect_only
         self.reference = None
+        self.comparison_mark = ""
+        self.compact = compact
+        self._details_height = 170
+        self._expanded = False
         self.switches = {}
         self.setMinimumWidth(340)
         root = layout(self, spacing=0)
@@ -94,18 +101,27 @@ class WavePane(QWidget):
         plot_layout = layout(panel, spacing=0)
         top = pane("bar")
         plot_layout.addWidget(top)
-        h = layout(top, row=True, margin=(8, 3, 8, 3) if compact else (12, 6, 10, 6), spacing=5)
+        h = layout(top, row=True, margin=(6, 1, 6, 1), spacing=4)
         self.caption = ElidedLabel("heading")
         self.caption.setText("示波器")
         self.view_mode = QComboBox()
         self.view_mode.setAccessibleName("切换分析图")
         self.view_mode.setMinimumContentsLength(7)
         self.view_mode.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.view_mode.setFixedWidth(143)
+        self.view_mode.setFixedWidth(133)
         self.view_mode.currentIndexChanged.connect(self.change_mode)
         self.view_mode.hide()
         h.addWidget(self.view_mode)
         h.addWidget(self.caption, 1)
+        self.legend = QScrollArea()
+        self.legend.setWidgetResizable(True)
+        self.legend.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.legend.setFixedHeight(36)
+        self.legend.setStyleSheet(
+            "QScrollArea {border:0;background:transparent} QScrollBar:horizontal {height:4px}"
+        )
+        self.legend.hide()
+        h.addWidget(self.legend, 1)
         self.scope = Scope()
         self.keep = btn(
             "保留对比", "compare", self.pin, "flat", "保留本次结果。下一次运行时，相同通道将叠加虚线。"
@@ -118,24 +134,11 @@ class WavePane(QWidget):
         self.reference_button.setEnabled(False)
         h.addWidget(self.reference_button)
         h.addWidget(self.keep)
-        self.tools = [divider(True)]
-        h.addWidget(self.tools[0])
-        for icon, help_text, f in [
-            ("minus", "缩小", lambda: self.scope.zoom(0.65)),
-            ("plus", "放大", lambda: self.scope.zoom(1.6)),
-            ("fit", "显示完整波形", self.scope.fit),
-        ]:
-            self.tools.append(btn("", icon, f, "tool", help_text))
-            h.addWidget(self.tools[-1])
-        self.legend = QScrollArea()
-        self.legend.setWidgetResizable(True)
-        self.legend.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.legend.setFixedHeight(41)
-        self.legend.setStyleSheet(
-            "QScrollArea {background:#101e2c} QScrollBar:horizontal {height:5px;background:#101e2c}"
-        )
-        self.legend.hide()
-        plot_layout.addWidget(self.legend)
+        self.tools_button = btn("工具", "tune", style="flat", tip="波形工具、通道、对比与读数")
+        self.tools_menu = QMenu(self)
+        self.tools_menu.aboutToShow.connect(self.prepare_tools)
+        self.tools_button.setMenu(self.tools_menu)
+        h.addWidget(self.tools_button)
         self.graphs = QStackedWidget()
         self.chart = ChartView()
         if compact:
@@ -149,11 +152,12 @@ class WavePane(QWidget):
         self.tip = label("左键 A   ·   右键 B   ·   滚轮缩放", "sub")
         self.tip.setToolTip(self.scope.toolTip())
         band = pane("strip")
-        bar = layout(band, row=True, margin=(10, 3, 10, 3) if compact else (14, 8, 14, 8))
+        bar = layout(band, row=True, margin=(10, 3, 10, 3) if compact else (12, 5, 12, 5))
         bar.addWidget(self.coords, 1)
         bar.addWidget(self.tip)
         plot_layout.addWidget(band)
         self.tabs = QTabWidget()
+        self.tabs.tabBar().setStyleSheet("QTabBar::tab { padding: 5px 8px; margin: 0; }")
         self.stats = table([])
         self.cursors = table(["通道", "游标 A", "游标 B", "B − A"])
         self.detail = table(["专项检查", "读数"])
@@ -177,9 +181,11 @@ class WavePane(QWidget):
         self.tabs.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
         if compact:
             self.split = QTabWidget()
+            self.split.tabBar().setStyleSheet("QTabBar::tab { padding: 5px 8px; }")
             self.split.setAccessibleName("波形与分析结果")
             self.split.addTab(panel, "波形图")
             self.split.addTab(self.tabs, "测量与分析")
+            self.split.currentChanged.connect(lambda index: self.detailsChanged.emit(index == 1))
         else:
             self.split = QSplitter(Qt.Vertical)
             self.split.setChildrenCollapsible(False)
@@ -188,9 +194,137 @@ class WavePane(QWidget):
             self.split.addWidget(self.tabs)
             self.split.setStretchFactor(0, 1)
             self.split.setStretchFactor(1, 0)
-            self.split.setSizes([550, 202])
+            self.details_button = btn("展开", "bottom", self.toggle_details, "mini", "展开或收起测量与分析")
+            self.tabs.setCornerWidget(self.details_button)
+            self.tabs.tabBarClicked.connect(self._open_tab)
+            self.tabs.currentChanged.connect(self._open_tab)
+            self._resize_details()
         root.addWidget(self.split)
         self.scope.cursorMoved.connect(self.update_readings)
+        self.update_tools()
+
+    def is_details_open(self):
+        return self.split.currentIndex() == 1 if self.compact else self._expanded
+
+    def _resize_details(self):
+        bar = self.tabs.tabBar()
+        handle = self.split.handle(1)
+        handle.setEnabled(self._expanded)
+        self.split.setHandleWidth(3 if self._expanded else 0)
+        if self._expanded:
+            self.tabs.setMaximumHeight(16777215)
+            self.tabs.setMinimumHeight(115)
+            self.split.setSizes([max(1, self.split.height() - self._details_height), self._details_height])
+        else:
+            height = max(bar.sizeHint().height(), self.details_button.sizeHint().height()) + 1
+            self.tabs.setFixedHeight(height)
+            self.split.setSizes([max(1, self.split.height() - height), height])
+        self.details_button.setText("收起" if self._expanded else "展开")
+
+    def _open_tab(self, index):
+        if index >= 0 and not self._expanded:
+            self.show_details()
+
+    def show_details(self, page=None):
+        if page is not None:
+            index = page if isinstance(page, int) else self.tabs.indexOf(page)
+            if not 0 <= index < self.tabs.count() or not self.tabs.isTabVisible(index):
+                return False
+            self.tabs.setCurrentIndex(index)
+        self.set_plot_focus(False)
+        if self.compact:
+            self.split.setCurrentIndex(1)
+        elif not self._expanded:
+            self._expanded = True
+            self._resize_details()
+            self.detailsChanged.emit(True)
+        return True
+
+    def set_plot_focus(self, on):
+        if on:
+            self.show_plot()
+        if self.compact:
+            self.split.tabBar().setVisible(not on)
+        else:
+            self.tabs.setVisible(not on)
+
+    def show_plot(self):
+        if self.compact:
+            self.split.setCurrentIndex(0)
+        elif self._expanded:
+            self._details_height = self.tabs.height()
+            self._expanded = False
+            self._resize_details()
+            self.detailsChanged.emit(False)
+
+    def toggle_details(self):
+        if self.is_details_open():
+            self.show_plot()
+        else:
+            self.show_details()
+
+    def show_view(self, mode):
+        index = self.view_mode.findData(mode)
+        if index < 0 or not self.view_mode.isEnabled():
+            return False
+        self.view_mode.setCurrentIndex(index)
+        if self.compact:
+            self.show_plot()
+        return True
+
+    def clear_probe(self):
+        return self.graphs.currentWidget().clear_probe()
+
+    def reopen_probe(self):
+        if self.compact:
+            self.show_plot()
+        plot = self.graphs.currentWidget()
+        plot.setFocus()
+        return plot.reopen_probe()
+
+    def update_tools(self):
+        capture = self.scope.capture
+        regular = bool(capture and not self.view_mode.currentData())
+        self.caption.setVisible(not regular)
+        self.keep.setVisible(
+            regular and capture.axis != "point" and not self.inspect_only and self.width() >= 785
+        )
+        self.reference_button.setVisible(
+            regular
+            and capture.axis == "time"
+            and bool(capture.reference)
+            and not self.inspect_only
+            and self.width() >= 1080
+        )
+        self.tools_button.setEnabled(bool(capture and not self.scope.stale))
+        self.tip.setVisible(self.width() >= 760 and bool(capture and capture.axis != "point"))
+
+    def prepare_tools(self):
+        menu = self.tools_menu
+        menu.clear()
+        c = self.scope.capture
+        if not c or self.scope.stale:
+            return
+        if self.view_mode.currentData():
+            menu.addAction("复位读数点", self.chart.reset_probe)
+        else:
+            menu.addAction("选择通道…", self.choose_channels)
+            if len(c.x) > 1:
+                menu.addAction("放大", lambda: self.scope.zoom(1.6))
+                menu.addAction("缩小", lambda: self.scope.zoom(0.65))
+                menu.addAction("复位缩放与双游标", self.scope.fit)
+            if not self.inspect_only:
+                if c.axis == "time" and self.reference_button.isHidden():
+                    action = menu.addAction("导入参考 CSV…", self.reference_button.click)
+                    action.setEnabled(self.reference_button.isEnabled())
+                if c.axis != "point" and self.keep.isHidden():
+                    menu.addAction(self.keep.text(), self.keep.click)
+        menu.addSeparator()
+        if self.graphs.currentWidget().probe_visible:
+            menu.addAction("隐藏读数卡片\tEsc", self.clear_probe)
+        else:
+            menu.addAction("显示读数卡片", self.reopen_probe)
+        menu.addAction("收起测量区" if self.is_details_open() else "展开测量区", self.toggle_details)
 
     def change_mode(self):
         c = self.scope.capture
@@ -199,14 +333,13 @@ class WavePane(QWidget):
         mode = self.view_mode.currentData()
         special = bool(mode)
         show_scope = not special
+        self.clear_probe()
         self.graphs.setCurrentWidget(self.chart if special else self.scope)
         self.legend.setVisible(show_scope)
-        self.keep.setVisible(show_scope and c.axis != "point" and not self.inspect_only)
-        self.reference_button.setVisible(show_scope and c.axis == "time" and not self.inspect_only)
-        for t in self.tools:
-            t.setVisible(show_scope and c.axis != "point" and len(c.x) > 1)
-        self.tabs.setTabVisible(1, show_scope and c.axis != "point" and len(c.x) > 1)
-        self.tabs.setTabVisible(5, special)
+        self.update_tools()
+        with QSignalBlocker(self.tabs):
+            self.tabs.setTabVisible(1, show_scope and c.axis != "point" and len(c.x) > 1)
+            self.tabs.setTabVisible(5, special)
         if special:
             self.caption.setText(c.info.get("title", ""))
             self.chart.show_chart(c, mode)
@@ -229,19 +362,23 @@ class WavePane(QWidget):
         self.coords.setToolTip(summary)
 
     def resizeEvent(self, e):
-        self.tip.setVisible(
-            self.width() >= 760 and bool(self.scope.capture and self.scope.capture.axis != "point")
-        )
-        self.reference_button.setText("参考 CSV" if self.width() >= 660 else "")
-        self.keep.setText(("移除对比" if self.reference else "保留对比") if self.width() > 490 else "")
+        self.update_tools()
         super().resizeEvent(e)
 
     def update_readings(self):
-        if self.chart.isVisible() and self.chart.chart:
+        if self.chart.chart:
             return
-        self.coords.setText(self.scope.cursor_summary())
-        self.coords.setToolTip(self.scope.cursor_summary())
+        self.update_summary()
         fill_table(self.cursors, self.scope.readings())
+
+    def update_summary(self):
+        summary = self.scope.cursor_summary()
+        if self.comparison_mark:
+            self.coords.setText(self.comparison_mark + "    ·    " + summary)
+            self.coords.setToolTip(self.caption.text() + "\n" + summary)
+        else:
+            self.coords.setText(summary)
+            self.coords.setToolTip(summary)
 
     def pin(self):
         if self.reference is not None:
@@ -254,6 +391,7 @@ class WavePane(QWidget):
         c = self.scope.capture
         other = self.reference
         self.scope.comparison = {}
+        self.comparison_mark = ""
         text = (
             {
                 "point": "直流工作点",
@@ -269,20 +407,28 @@ class WavePane(QWidget):
             if c and other is not c and c.axis == other.axis and c.axis != "point":
                 for k, (v, u) in other.channels().items():
                     if k in self.scope.curves and u == self.scope.curves[k][1]:
-                        self.scope.comparison[k] = np.interp(c.x, other.x, v, left=np.nan, right=np.nan)
+                        if u == "code":
+                            index = np.searchsorted(other.x, c.x, side="right") - 1
+                            overlay = np.where((index < 0) | (c.x > other.x[-1]), np.nan, v[index])
+                        else:
+                            overlay = np.interp(c.x, other.x, v, left=np.nan, right=np.nan)
+                        self.scope.comparison[k] = overlay
             mark = "虚线对比" if self.scope.comparison else "已保留" if other is c else "无匹配通道"
+            self.comparison_mark = mark
             text += "    /    " + mark + "  " + str(other.info.get("title", ""))
         elif c and c.reference:
             key = c.info["comparison"]["channel"]
             self.scope.comparison[key] = np.interp(
                 c.x, c.reference.x, c.reference.values["参考"], left=np.nan, right=np.nan
             )
+            self.comparison_mark = "虚线为参考"
             text += "    /    虚线为参考波形  " + key
         self.keep.setChecked(bool(other))
-        self.keep.setText(("移除对比" if other else "保留对比") if self.width() > 490 else "")
+        self.keep.setText("移除对比" if other else "保留对比")
         self.keep.setEnabled(bool(other) or bool(c and not self.scope.stale and c.axis != "point"))
         if not self.view_mode.currentData():
             self.caption.setText(text)
+            self.update_summary()
         self.scope.update()
 
     def choose_channels(self):
@@ -298,12 +444,12 @@ class WavePane(QWidget):
         content = QWidget()
         content.setObjectName("legend")
         content.setStyleSheet("""
-           QWidget#legend{background:#101e2c}
-           QPushButton{color:#9bb0c1;background:#101e2c;border:1px solid #334a60;padding:2px 9px;border-radius:5px}
+           QWidget#legend{background:transparent}
+           QPushButton{background:transparent;border:1px solid #889aac;padding:2px 7px;border-radius:5px}
            QPushButton:checked{color:#f5faff;background:#22374b;border-color:#354d63}
            QPushButton:hover,QPushButton:focus{border-color:#55d9bd}
         """)
-        h = layout(content, row=True, margin=(12, 3, 12, 2), spacing=6)
+        h = layout(content, row=True, margin=(2, 1, 2, 1), spacing=5)
         many = len(self.scope.curves) > 14
         if many:
             self.choose_keys = btn("选择通道", "tune", self.choose_channels, tip="搜索并选择要显示的通道")
@@ -369,11 +515,7 @@ class WavePane(QWidget):
         self.view_mode.setEnabled(True)
         self.view_mode.blockSignals(False)
         self.scope.set_capture(c)
-        self.tip.setVisible(self.width() >= 760 and c.axis != "point")
-        self.scope.setCursor(Qt.ArrowCursor if c.axis == "point" else Qt.CrossCursor)
-        for control in [*self.tools, self.keep]:
-            control.setVisible(c.axis != "point")
-        self.reference_button.setVisible(c.axis == "time")
+        self.scope.setCursor(Qt.CrossCursor)
         self.reference_button.setEnabled(
             c.axis == "time" and any(v in ("V", "A") for v in c.units.values())
         )
@@ -390,9 +532,10 @@ class WavePane(QWidget):
                 font = item.font()
                 font.setBold(True)
                 item.setFont(font)
-        self.tabs.setTabVisible(1, c.axis != "point")
-        self.tabs.setTabVisible(2, bool(c.info.get("readings")))
-        self.tabs.setTabVisible(3, bool(c.events))
+        with QSignalBlocker(self.tabs):
+            self.tabs.setTabVisible(1, c.axis != "point")
+            self.tabs.setTabVisible(2, bool(c.info.get("readings")))
+            self.tabs.setTabVisible(3, bool(c.events))
         if c.events:
             keys = list(dict.fromkeys(k for record in c.events for k in record))
             labels = {
@@ -438,7 +581,8 @@ class WavePane(QWidget):
             self.tabs.setTabText(
                 3, "事件 · " + str(len(c.events)) if len(c.events) <= 3000 else "前 3000 条事件"
             )
-        self.tabs.setCurrentIndex(2 if c.info.get("readings") else 0)
+        with QSignalBlocker(self.tabs):
+            self.tabs.setCurrentIndex(2 if c.info.get("readings") else 0)
         notes = [str(c.info.get("engine", "")) + "    ·    " + format(len(c.x), ",") + " 个采样点"]
         if failures := failed_checks(c.info):
             notes.append("未通过的检查\n" + "\n".join(failures))
@@ -471,7 +615,9 @@ class WavePane(QWidget):
             return
         self.scope.stale = True
         self.chart.stale = True
+        self.clear_probe()
         self.view_mode.setEnabled(False)
+        self.update_tools()
         self.chart.update()
         self.reference_button.setEnabled(False)
         self.tabs.setEnabled(False)

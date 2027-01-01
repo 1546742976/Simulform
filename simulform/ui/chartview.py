@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtWidgets import QSizePolicy
 
 from ..signals.charts import BG, GOLD, INK, MUTED, PALETTE, Chart
+from ..signals.report import engineering
+from .probecard import ProbeSurface
 
 
-class ChartView(QWidget):
+class ChartView(ProbeSurface):
     probed = Signal()
 
     def __init__(self):
@@ -20,14 +23,17 @@ class ChartView(QWidget):
         self.stale = False
         self.geom = None
         self.current = 0
+        self.branch = 0
         self.setMinimumSize(260, 152)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setCursor(Qt.CrossCursor)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAccessibleName("交互分析图")
-        self.setToolTip("单击或按住左键移动读数点，方向键逐点移动，双击回到初始位置。")
+        self.setToolTip("单击或拖动读数点，方向键逐点移动，双击复位，Esc 隐藏读数。")
 
     def show_chart(self, c, mode):
+        self.clear_probe()
+        self.branch = 0
         self.chart = Chart(c, mode)
         self.current = self.chart.sample
         self.stale = False
@@ -37,6 +43,7 @@ class ChartView(QWidget):
         self.probed.emit()
 
     def clear(self):
+        self.clear_probe()
         self.chart = None
         self.geom = None
         self.update()
@@ -51,7 +58,20 @@ class ChartView(QWidget):
             return
         self.current = min(len(self.chart.axis) - 1, max(0, index))
         self.probed.emit()
+        self.reopen_probe()
+
+    def reopen_probe(self):
+        if not self.chart or self.stale:
+            return False
+        self.probe_visible = True
         self.update()
+        return True
+
+    def reset_probe(self):
+        if self.chart and not self.stale:
+            self.branch = 0
+            self.select(self.chart.sample)
+            self.clear_probe()
 
     def keyPressEvent(self, e):
         if self.chart:
@@ -76,12 +96,59 @@ class ChartView(QWidget):
             self._find(e.position())
 
     def mouseDoubleClickEvent(self, e):
-        if self.chart:
-            self.select(self.chart.sample)
+        self.reset_probe()
 
     def _find(self, p):
-        if self.chart and self.geom and self.geom.contains(p):
-            self.select(self.chart.select(p.x(), p.y()))
+        if not self.chart or self.stale or not self.geom or not self.geom.contains(p):
+            return
+        i = self.chart.select(p.x(), p.y())
+        if self.chart.mode == "eye":
+            # Pick an actual folded trace, never the colour density or the decision threshold.
+            lo, hi = self.chart.bounds
+            y = hi - (p.y() - 36) * (hi - lo) / (self.height() - 72)
+            self.branch = int(np.argmin(abs(self.chart.volts[:, i] - y)))
+        else:
+            self.branch = min(
+                range(len(self.chart.point_sets)),
+                key=lambda j: sum(
+                    (v[i] - q) ** 2 for v, q in zip(self.chart.point_sets[j], (p.x(), p.y()), strict=True)
+                ),
+            )
+        self.select(i)
+
+    def draw_readout(self, painter):
+        chart, i, j = self.chart, self.current, self.branch
+        if chart.mode == "eye":
+            lo, hi = chart.bounds
+            voltage = chart.volts[j, i]
+            point = QPointF(
+                chart.point_sets[0][0][i], 36 + (hi - voltage) * (self.height() - 72) / (hi - lo)
+            )
+            heading = (
+                f"{chart.axis[i]:.6g} UI   ·   {engineering(chart.axis[i] * chart.eye['ui_s'], 's', 6)}"
+            )
+            self.draw_probe(
+                painter,
+                self.geom,
+                point,
+                heading,
+                chart.eye["channel"],
+                engineering(voltage, "V", 7),
+                PALETTE[0],
+            )
+            return
+        if chart.mode == "polar":
+            name = chart.names[j]
+        elif chart.mode == "response":
+            name = list(chart.response)[j]
+        else:
+            name = chart.name
+        point = QPointF(*(float(t[i]) for t in chart.point_sets[j]))
+        unit = "°" if chart.mode == "polar" else "Hz"
+        heading = f"{engineering(chart.axis[i], unit, 8)}   ·   {i + 1} / {len(chart.axis)}"
+        self.draw_probe(
+            painter, self.geom, point, heading, name, self.read()[name], PALETTE[j % len(PALETTE)]
+        )
 
     def paintEvent(self, e):
         p = QPainter(self)
@@ -118,6 +185,8 @@ class ChartView(QWidget):
                 p.drawEllipse(pt, 5.4, 5.4)
             if side:
                 self.sidebar(p, w, h, side)
+            if self.probe_visible and not self.stale:
+                self.draw_readout(p)
             if self.hasFocus():
                 p.setPen(QPen(QColor("#53a69c"), 1))
                 p.drawRect(self.rect().adjusted(0, 0, -1, -1))
