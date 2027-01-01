@@ -13,16 +13,16 @@ SWATCHES = {
     "tint": ("#f7f9fb", "#1c2936"),
     "edge": ("#dde5ec", "#2c3a49"),
     "line": ("#ced9e3", "#3b4c5e"),
-    "ink": ("#253953", "#d7e3ee"),
+    "ink": ("#23364e", "#deebf6"),
     "bold": ("#13263f", "#f1f7fa"),
-    "muted": ("#526980", "#a7b9cb"),
-    "quiet": ("#63778c", "#9eb0c3"),
+    "muted": ("#4d6278", "#afc1d3"),
+    "quiet": ("#546980", "#9eb0c3"),
     "disabled": ("#92a3b4", "#75889c"),
     "hover": ("#edf3f7", "#283a4a"),
-    "mark": ("#dbf4ee", "#123f40"),
+    "mark": ("#def4ef", "#153e40"),
     "markink": ("#00675c", "#7de6cb"),
-    "teal": ("#007e70", "#55d9bd"),
-    "action": ("#007b6e", "#087d70"),
+    "teal": ("#007569", "#5cdfc6"),
+    "action": ("#007669", "#067368"),
     "active": ("#006155", "#006359"),
     "focus": ("#158072", "#59ceb9"),
     "blue": ("#2364b9", "#89bcff"),
@@ -33,7 +33,7 @@ SWATCHES = {
     "warn": ("#935800", "#ffce79"),
     "warnbg": ("#fff4d9", "#48381e"),
     "handle": ("#c6d2dd", "#4a5d71"),
-    "ok": ("#087258", "#75debc"),
+    "ok": ("#076951", "#75debc"),
     "okbg": ("#dff6ec", "#153e35"),
     "badge": ("#eef2f7", "#283647"),
     "bar": ("#99e2d2", "#207c72"),
@@ -88,12 +88,12 @@ QFrame#featureList{background:$base;border:1px solid $line;border-radius:10px}
 QLabel#keyCap{font-size:11px;color:$muted;background:$badge;border:1px solid $edge;border-radius:4px;padding:1px 5px}
 QLabel#sub[blocked="true"]{color:$warn}
 QFrame#well{background:$tint;border:1px solid $edge;border-radius:9px}
-QLabel#brand{font-size:21px;font-weight:700;color:$bold}
+QLabel#brand{font-size:19px;font-weight:700;color:$bold}
 QLabel#title{font-size:15px;font-weight:650;color:$bold}
 QLabel#heading{font-size:14px;font-weight:600;color:$bold}
 QLabel#sub{color:$muted;font-size:12px}
 QLabel#small{font-size:11px;color:$quiet}
-QLabel#shortValue{font-size:15px;font-weight:650;color:$bold}
+QLabel#shortValue{font-size:16px;font-weight:650;color:$bold}
 QLabel#readout{font-size:19px;font-weight:650;color:$bold}
 QLabel#tag,QLabel#count,QLabel#badge,QLabel#state{font-size:12px;font-weight:600;color:$muted;background:$badge;border-radius:5px;padding:2px 7px}
 QLabel#tag,QLabel#state[status="ok"]{color:$ok;background:$okbg}
@@ -114,11 +114,18 @@ QPushButton#flat,QPushButton#tool,QPushButton#mini,QPushButton#mode,QPushButton#
 QPushButton#tool{padding:4px 6px;min-height:20px}
 QPushButton#mini{padding:2px 5px;min-height:20px;font-size:12px;color:$muted}
 QPushButton#metric{padding:0px;text-align:left}
-QPushButton#mode{padding:2px 9px;min-height:22px;color:$muted;border-radius:5px}
+QPushButton#mode{padding:3px 10px;min-height:22px;color:$muted;border-radius:6px}
 QPushButton#flat:hover,QPushButton#mini:hover,QPushButton#tool:hover,QPushButton#mode:hover,QPushButton#metric:hover{background:$hover;color:$bold}
 QPushButton#flat:checked,QPushButton#tool:checked,QPushButton#mini:checked{background:$mark;color:$markink}
-QPushButton#mode:checked{background:$base;border-color:$line;color:$teal;font-weight:600}
-QPushButton#select{text-align:left;padding:5px 8px}
+QPushButton#mode:checked{background:$action;border-color:$action;color:white;font-weight:600}
+QPushButton#mode:checked:hover{background:$active}
+QPushButton#select{text-align:left;padding:4px 8px;background:$tint;border-color:$edge}
+QPushButton#select:hover{border-color:$focus;background:$hover}
+QPushButton#metric:checked{background:$mark;border-color:$focus}
+QPushButton#fold,QPushButton#fold:checked{background:transparent;color:$bold;border:1px solid transparent;padding:3px 4px;font-weight:600}
+QPushButton#fold:hover{background:$hover}
+QPushButton#fold:focus,QPushButton#fold:pressed{border-color:$focus}
+QPushButton#metric:pressed,QPushButton#flat:pressed,QPushButton#tool:pressed,QPushButton#mini:pressed,QPushButton#select:pressed{background:$mark;color:$markink;border-color:$focus}
 QPushButton#select:checked{background:$mark;border-color:$teal}
 QPushButton#secondary{background:$mark;color:$markink;border:1px solid $edge;font-weight:600;padding:7px 10px}
 QPushButton#secondary:hover{border-color:$focus}
@@ -126,9 +133,9 @@ QPushButton#mode:disabled,QPushButton#flat:disabled,QPushButton#mini:disabled,QP
 QPushButton:disabled,QLineEdit:disabled,QComboBox:disabled,QDoubleSpinBox:disabled,QPushButton#secondary:disabled{color:$disabled;border-color:$edge;background:$tint}
 QPushButton#primary:disabled{background:$handle;border-color:$handle;color:$base}
 QPushButton:focus,QPushButton#flat:focus,QPushButton#mini:focus,QPushButton#tool:focus,QPushButton#mode:focus,QPushButton#select:focus,QPushButton#secondary:focus,QPushButton#metric:focus{border-color:$focus}
-QPushButton#primary:focus{border:1px solid #52edcc}
+QPushButton#primary:focus,QPushButton#mode:checked:focus{border:1px solid #52edcc}
 QLineEdit,QDoubleSpinBox,QSpinBox,QComboBox,QPlainTextEdit,QTextEdit,QTextBrowser{border:1px solid $line;border-radius:6px;background:$base;padding:5px 8px;min-height:20px}
-QLineEdit#search{background:$tint;border-color:$edge}
+QLineEdit#search{background:$tint;border-color:$line;placeholder-text-color:$quiet}
 QLineEdit:hover,QComboBox:hover,QDoubleSpinBox:hover,QSpinBox:hover,QLineEdit#search:hover{border-color:$handle}
 QLineEdit:focus,QComboBox:focus,QDoubleSpinBox:focus,QSpinBox:focus,QPlainTextEdit:focus,QLineEdit#search:focus,QTextEdit:focus{border-color:$focus;background:$base}
 QComboBox QAbstractItemView{background:$base;border:1px solid $line;padding:4px;outline:none}
@@ -168,8 +175,9 @@ QScrollBar::add-page,QScrollBar::sub-page{background:transparent}
 QStatusBar{background:$tint;border-top:1px solid $edge;color:$muted;min-height:26px;padding:0 8px}
 QStatusBar::item{border:none}
 QToolTip{background:#17344a;border:1px solid #335064;padding:5px;color:#f8ffff}
-QMenu{background:$base;border:1px solid $edge;padding:5px}
-QMenu::item{padding:8px 24px;border-radius:4px}
+QMenu{background:$base;border:1px solid $line;padding:5px}
+QMenu::item{padding:8px 24px;border-radius:5px}
+QMenu::item:disabled{color:$disabled}
 QMenu::item:selected{background:$mark;color:$markink}
 QMenu::separator{height:1px;background:$edge;margin:4px}
 QProgressBar{height:3px;border:none;background:$edge}

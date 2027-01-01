@@ -9,7 +9,7 @@ import tempfile
 from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, QProcessEnvironment, QSize, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -40,7 +40,7 @@ from .features import features
 from .panels import Navigator, ResultsPane
 from .quickfind import QuickFind
 from .style import btn, divider, icon, label, layout, pane, row, set_glyph, state, theme
-from .workspace import BoardTools, ElidedLabel
+from .workspace import BoardStats, BoardTools, ElidedLabel
 
 BOARDS = "*.epro2 *.epro *.epcb2 *.eprj3 *.epcb *.epru *.PcbDoc *.pcbdoc *.PrjPcb *.prjpcb *.json *.JSON *.zip *.sform"
 LAB_FILES = "*.cir *.sp *.spice *.net *.CIR *.SP *.SPICE *.NET *.s*p *.ts *.S*P *.TS"
@@ -171,20 +171,21 @@ class Window(QMainWindow):
         l.addWidget(top)
         h = layout(top, row=True, margin=(16, 10, 16, 10), spacing=8)
         mark = label("")
-        mark.setPixmap(icon("logo").pixmap(34, 34))
+        mark.setPixmap(icon("logo").pixmap(32, 32))
+        mark.setAccessibleName("Simulform")
         h.addWidget(mark)
         self.brand = label("Simulform", "brand")
         h.addWidget(self.brand)
-        h.addWidget(divider(True))
+        self.title_line = divider(True)
+        self.title_line.setFixedHeight(28)
+        h.addWidget(self.title_line)
         self.doc = QWidget()
         self.doc.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         head = layout(self.doc, spacing=2)
         self.name = ElidedLabel("title")
         self.fmt = label("", "badge")
-        header = layout(row=True, spacing=9)
-        header.addWidget(self.name, 1)
-        head.addLayout(header)
-        self.stats = ElidedLabel("sub")
+        head.addWidget(self.name)
+        self.stats = BoardStats()
         head.addWidget(self.stats)
         h.addWidget(self.doc, 1)
         self.quick = QuickFind(self, lambda: features(self, SAMPLES))
@@ -193,47 +194,47 @@ class Window(QMainWindow):
             "打开", "open", self.open_dialog, "flat", "打开设计、工程或信号实验  Ctrl+O", 17
         )
         h.addWidget(self.open_button)
-        self.projects = btn("工程", "board", style="flat", tip="切换工程与样例", size=17)
-        pm = QMenu(self)
+        self.projects = btn("工程", style="flat", tip="打开、保存、导出与示例工程")
+        pm = QMenu(self.projects)
+        pm.addAction("打开设计、工程或实验…\tCtrl+O", self.open_dialog)
         pm.addAction("打开立创工程文件夹…", self.open_folder)
         pm.addAction("导入检查…", self.diagnostics)
+        pm.addSeparator()
+        pm.addAction("保存工程\tCtrl+S", self.save)
+        pm.addAction("工程另存为…", lambda: self.save(True))
+        self.export_button = btn("导出", "export", style="flat", tip="导出报告、板图或 KiPI 工程")
+        em = pm.addMenu("导出")
+        em.addAction("报告和数据…", self.export)
+        em.addAction("当前板图 PNG…", self.image)
+        em.addAction("KiPI 工程…", self.ki_export)
+        self.export_button.setMenu(em)
         pm.addSeparator()
         pm.addAction("打开双路供电演示板", lambda: self.sample("demo"))
         pm.addAction("打开双线压降基准板", lambda: self.sample("reference"))
         examples = pm.addMenu("信号与天线示例")
         for title, path in SAMPLES.items():
             examples.addAction(title, lambda checked=False, name=path: self.open_example(name))
-        pm.addSeparator()
-        pm.addAction("工程另存为…", lambda: self.save(True))
         self.projects.setMenu(pm)
         h.addWidget(self.projects)
-        self.save_button = btn("保存", "save", self.save, "flat", "保存独立工程  Ctrl+S", 17)
-        h.addWidget(self.save_button)
-        self.export_button = btn("导出", "export", style="flat", tip="导出报告、板图或 KiPI 工程", size=17)
-        em = QMenu(self)
-        em.addAction("报告和数据…", self.export)
-        em.addAction("当前板图 PNG…", self.image)
-        em.addAction("KiPI 工程…", self.ki_export)
-        self.export_button.setMenu(em)
-        h.addWidget(self.export_button)
-        h.addWidget(divider(True))
+        self.group_line = divider(True)
+        self.group_line.setFixedHeight(20)
+        h.addWidget(self.group_line)
         self.lab_button = btn(
             "信号与电路", "scope", self.signals, "flat", "打开信号与电路实验室  Ctrl+L", 18
         )
         h.addWidget(self.lab_button)
-        self.tools = btn("分析工具", "tune", style="flat", tip="分析工具与测量对照", size=18)
+        self.tools = btn("分析工具", style="flat", tip="实验库、仿真参数与测量对照")
         self.tools_menu = QMenu(self)
         self.tools.setMenu(self.tools_menu)
-        self.tools_menu.addAction("查找实验…    Ctrl+K", self.find_lab)
-        self.tools_menu.addAction("信号与电路…    Ctrl+L", self.signals)
+        self.tools_menu.addAction("查找实验…\tCtrl+K", self.find_lab)
+        self.tools_menu.addSeparator()
         self.tools_menu.addAction("电气与热参数…", lambda: self.editor.options())
         self.tools_menu.addAction("测量对照与校准…", self.measurements)
-        self.tools_menu.addAction("导入检查…", self.diagnostics)
         self.tools_menu.addSeparator()
         self.tools_menu.addAction("仿真组件与自检…", self.components)
         h.addWidget(self.tools)
         self.guide = None
-        self.help_button = btn("Help", "help", style="flat", tip="Help · 帮助与功能速查  F1", size=18)
+        self.help_button = btn("Help", style="flat", tip="Help · 帮助与功能速查  F1")
         self.help_menu = QMenu(self)
         self.help_menu.addAction("功能速查\tCtrl+P", lambda: self.quick.begin())
         self.help_menu.addAction("使用帮助\tF1", self.help)
@@ -266,9 +267,7 @@ class Window(QMainWindow):
         self.view.tags = True
         self.status = self.editor.status
         self.result = ResultsPane()
-        if compact_height:
-            # Leave room for two full rows even with taller CJK font metrics.
-            self.result.tabs.tabBar().setStyleSheet("QTabBar::tab { padding: 6px 8px; }")
+        self.result.set_export_button(self.export_button)
         self.docks = {"nav": self.nav, "result": self.result, "editor": self.editor}
         self.dock_state = {name: None for name in self.docks}
         self.focus_mode = False
@@ -287,7 +286,7 @@ class Window(QMainWindow):
         center.addWidget(self.result)
         center.setStretchFactor(0, 1)
         center.setStretchFactor(1, 0)
-        center.setSizes([590, self.result.minimumHeight() if compact_height else 185])
+        center.setSizes([590, self.result.minimumHeight() if compact_height else 161])
         split.addWidget(self.editor)
         split.setStretchFactor(1, 1)
         split.setSizes([218, 948, 326])
@@ -296,6 +295,7 @@ class Window(QMainWindow):
         self.bar.modeChanged.connect(self.mode)
         self.bar.dockChanged.connect(self.toggle_dock)
         self.bar.toggleFocus.connect(self.toggle_focus)
+        self.bar.restoreRequested.connect(self.restore_layout)
         self.editor.readings.requested.connect(self.mode)
         v.addWidget(self.bar)
         self.modes = self.bar.modes
@@ -305,6 +305,7 @@ class Window(QMainWindow):
         self.hint = ElidedLabel()
         self.hint.setText("滚轮缩放，按住拖动，单击查看网络")
         self.hint.setAccessibleName("操作提示与坐标")
+        self.statusBar().setContentsMargins(10, 0, 6, 0)
         self.statusBar().addWidget(self.hint, 1)
         self.sel = ElidedLabel()
         self.sel.setMaximumWidth(205)
@@ -344,7 +345,7 @@ class Window(QMainWindow):
             ("Ctrl+K", self.find_lab),
             ("Ctrl+Shift+L", self.toggle_theme),
             ("F11", self.toggle_focus),
-            ("T", self.bar.tags.click),
+            ("T", self.bar.tags.trigger),
             ("F5", self.current),
             ("F6", self.all_cases),
             ("Escape", self.escape),
@@ -398,6 +399,18 @@ class Window(QMainWindow):
         self.adapt_layout()
         self.view.setFocus()
 
+    def restore_layout(self):
+        self.focus_mode = False
+        self.narrow_side = "editor"
+        self.dock_state = dict.fromkeys(self.docks)
+        self.editor.wiring_preference = None
+        self.adapt_layout()
+        self.editor.fit_wiring()
+        self.split.setSizes([218, max(332, self.width() - 548), 326])
+        height = min(161, max(self.result.minimumHeight(), self.center.height() // 3))
+        self.center.setSizes([max(120, self.center.height() - height), height])
+        self.view.setFocus()
+
     def search(self):
         if self.nav.isHidden():
             self.toggle_dock("nav")
@@ -407,23 +420,17 @@ class Window(QMainWindow):
     def adapt_layout(self):
         w = self.width()
         compact = w < 1000
-        pad = 8 if compact else 12 if w < 1400 else 16
-        self.top.layout().setSpacing(2 if compact else 5 if w < 1400 else 8)
-        self.top.layout().setContentsMargins(pad, 10, pad, 10)
-        self.brand.setVisible(w >= 1110)
-        self.quick.setFixedWidth(max(117, min(235, w // 7 + (12 if w >= 1000 else 4))))
-        self.help_button.setIconSize(self.tools.iconSize() if not compact else QSize(0, 0))
+        pad = 9 if compact else 16
+        self.top.layout().setSpacing(3 if compact else 7 if w < 1300 else 10)
+        self.top.layout().setContentsMargins(pad, 9, pad, 9)
+        self.brand.setVisible(w >= 1140)
+        self.title_line.setVisible(not compact)
+        self.group_line.setVisible(not compact)
+        self.quick.setFixedWidth(max(122, min(290, w // 4 - 60)))
         self.local.setVisible(w >= 1050)
-        for b, text in (
-            (self.open_button, "打开"),
-            (self.save_button, "保存"),
-            (self.projects, "工程"),
-            (self.export_button, "导出"),
-        ):
-            b.setText(text if w >= 1250 else "")
-        self.tools.setText("分析工具" if w >= 1040 else "")
-        self.lab_button.setText("信号与电路" if w >= 1340 else "信号" if w >= 880 else "")
-        self.bar.full.setChecked(self.focus_mode)
+        self.tools.setText("分析" if compact else "分析工具")
+        self.lab_button.setText("信号" if compact else "信号与电路")
+        self.open_button.setVisible(w >= 860)
         for key, widget in self.docks.items():
             show = self.dock_state[key]
             if show is None:
@@ -433,6 +440,7 @@ class Window(QMainWindow):
             if self.focus_mode:
                 show = False
             widget.setVisible(show)
+        self.bar.sync_panels(self.docks, self.focus_mode)
         self.quick.reposition()
         self.view.update()
 
@@ -461,12 +469,15 @@ class Window(QMainWindow):
         b = project.board
         self.dirty = False
         self.clear_results()
-        self.name.setText(b.title)
         self.name.setToolTip(str(b.source or b.title))
         self.fmt.setText(b.source_format if b.source else "内置示例")
         w, h = b.size
-        self.stats.setText(
-            f"{w:.2f} × {h:.2f} mm     {len(b.layers)} 层     {len(b.components)} 元件     {len(b.pads)} 焊盘     {len(b.vias)} 过孔"
+        self.stats.set_parts(
+            f"{w:.2f} × {h:.2f} mm",
+            f"{len(b.layers)} 层",
+            f"{len(b.components)} 元件",
+            f"{len(b.pads)} 焊盘",
+            f"{len(b.vias)} 过孔",
         )
         self.sel.setText("")
         self.view.set_board(b)
@@ -482,7 +493,9 @@ class Window(QMainWindow):
         self.imported.emit()
 
     def title(self):
-        self.setWindowTitle(("* " if self.dirty else "") + self.project.board.title + "  ·  Simulform")
+        title = ("* " if self.dirty else "") + self.project.board.title
+        self.name.setText(title)
+        self.setWindowTitle(title + "  ·  Simulform")
 
     def edited(self):
         self.dirty = True
@@ -515,11 +528,13 @@ class Window(QMainWindow):
                 else "idle",
             )
         self.editor.readings.set_run(r if valid else None)
+        self.editor.readings.set_field(self.view.kind)
         self.bar.sync(self.view.kind, r if valid else None)
         self.quick.reload()
 
     def mode(self, key):
         self.view.set_field(key)
+        self.editor.readings.set_field(self.view.kind)
         self.bar.sync(self.view.kind, self.view.run)
 
     def visibility(self, visible):
@@ -851,7 +866,6 @@ class Window(QMainWindow):
             self.lab_button,
             self.open_button,
             self.export_button,
-            self.save_button,
         ]:
             w.setEnabled(not busy)
         self.result.setEnabled(not busy)

@@ -193,12 +193,19 @@ def test_layout_readouts_theme_keyboard(app, tmp_path):
     for key in ["min_v", "drop_mv", "amps", "peak_c"]:
         QTest.mouseClick(w.editor.readings.items[key][0], Qt.LeftButton)
         assert w.view.overlay is not None
+        assert w.editor.readings.items[key][0].isChecked()
+        assert sum(b.isChecked() for b in w.editor.readings.fields.values()) == 1
     assert w.view.kind == "temp"
     assert w.result.peaks.rowCount() > 0
     assert w.result.hot[0]["temperature_c"] == pytest.approx(got[1].meta["heat"]["peak"][2])
     w.result.jump_peak(0, 0)
     assert w.view.peak
     w.mode("")
+    assert not any(b.isChecked() for b in w.editor.readings.fields.values())
+    QTest.keyClick(w.view, Qt.Key_T)
+    assert not w.view.tags and not w.bar.tags.isChecked()
+    w.bar.tags.trigger()
+    assert w.view.tags
     w.view.fit()
     QTest.mouseClick(w.theme_switch, Qt.LeftButton)
     app.processEvents()
