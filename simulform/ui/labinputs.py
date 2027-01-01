@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import re
 from dataclasses import replace
 
@@ -22,15 +21,8 @@ from PySide6.QtWidgets import (
 )
 
 from ..board import DesignError
-from ..signals.waves import SOURCES, fmt, number, quantity, samples_csv
+from ..signals.waves import SOURCES, fmt, notation, number, quantity, samples_csv
 from .style import btn, divider, glyph, label, layout, pane, row
-
-
-def notation(x):
-    x = number(x)
-    p = max(-15, min(12, 3 * math.floor(math.log10(abs(x)) / 3))) if x else 0
-    suffix = {-15: "f", -12: "p", -9: "n", -6: "u", -3: "m", 0: "", 3: "k", 6: "meg", 9: "G", 12: "T"}[p]
-    return fmt(x / 10**p) + suffix
 
 
 def combo(items):
@@ -68,12 +60,33 @@ def field_layout(parent):
     return f
 
 
+class _NumericEdit(QLineEdit):
+    """Allow the form to put a long value below its label without losing digits."""
+
+    def __init__(self, text):
+        super().__init__(text)
+        self.hint = ""
+        self.setAlignment(Qt.AlignRight)
+        self.textChanged.connect(self.measure)
+        self.measure()
+
+    def measure(self):
+        text = self.text()
+        self.setMinimumWidth(min(222, self.fontMetrics().horizontalAdvance(text) + 26))
+        self.setToolTip("\n".join(filter(None, (text, self.hint))))
+
+
 def bind(grid, name, widget, tip=""):
     lab = label(name)
     lab.setBuddy(widget)
     lab.setMinimumWidth(93)
-    if tip:
+    if isinstance(widget, _NumericEdit):
+        grid.setRowWrapPolicy(QFormLayout.WrapLongRows)
+        widget.hint = tip
+        widget.measure()
+    elif tip:
         widget.setToolTip(tip)
+    if tip:
         lab.setToolTip(tip)
     widget.setAccessibleName(name)
     grid.addRow(lab, widget)
@@ -81,10 +94,9 @@ def bind(grid, name, widget, tip=""):
 
 
 def text_number(key, val):
-    w = QLineEdit(notation(val))
+    w = _NumericEdit(notation(val))
     w.setAccessibleName(key)
     w.setMaxLength(64)
-    w.setAlignment(Qt.AlignRight)
     return w
 
 
@@ -275,9 +287,8 @@ class CircuitInputs(QWidget):
                     text = notation(number(text))
             except ValueError:
                 pass
-            w = QLineEdit(text)
+            w = _NumericEdit(text)
             w.setMaxLength(70)
-            w.setAlignment(Qt.AlignRight)
             self.passives[name] = w
             bind(
                 grid,

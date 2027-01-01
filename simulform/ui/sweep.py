@@ -116,7 +116,9 @@ class SweepDialog(QDialog):
         self.values.setAccessibleName("各工况数值，逗号分开")
         self.defaults = btn("建议值", "reset", self.populate, "flat", "按原值填入一组对比数值")
         self.run_button = btn("运行对比", "play", self.start, "primary", "依次计算所有工况   F5")
-        row(
+        self.header_layout = top
+        self.values_below = False
+        self.controls = row(
             top,
             glyph("compare", "teal", 21),
             label("多工况对比", "title"),
@@ -212,6 +214,8 @@ class SweepDialog(QDialog):
         self.results.currentCellChanged.connect(self.update_detail)
         self.trace.currentIndexChanged.connect(self.show_trace)
         self.values.textChanged.connect(self.invalidate)
+        self.values.textChanged.connect(self.values.setToolTip)
+        self.values.textChanged.connect(self.fit_values)
         self.values.returnPressed.connect(self.start)
         self.parameter.currentIndexChanged.connect(self.populate)
         QShortcut(QKeySequence("F5"), self, activated=self.start)
@@ -223,6 +227,28 @@ class SweepDialog(QDialog):
             )
         self.parameter.setCurrentIndex(max(0, self.parameter.findData(preferred)))
         self.populate()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.fit_values()
+
+    def fit_values(self):
+        """Keep a long sweep visible below the controls without changing its contents."""
+        margins = self.header_layout.contentsMargins()
+        fixed = sum(self.controls.itemAt(i).sizeHint().width() for i in (0, 1, 2, 4, 5))
+        available = self.width() - fixed - margins.left() - margins.right() - 5 * self.controls.spacing()
+        needed = self.values.fontMetrics().horizontalAdvance(self.values.text()) + 52
+        below = needed > available
+        if self.values_below == below:
+            return
+        self.values_below = below
+        self.controls.takeAt(3)
+        if below:
+            self.controls.insertStretch(3)
+            self.header_layout.insertWidget(1, self.values)
+        else:
+            self.header_layout.removeWidget(self.values)
+            self.controls.insertWidget(3, self.values, 1)
 
     def message(self, title, text, mode=""):
         self.state.setText(title)
@@ -327,7 +353,11 @@ class SweepDialog(QDialog):
         headers, rows = comparison_table(self.cases)
         cells(table, headers, rows, w=125)
         table.horizontalHeader().setStretchLastSection(False)
-        table.horizontalHeader().setMinimumSectionSize(160)
+        metrics = table.horizontalHeader().fontMetrics()
+        width = max(metrics.horizontalAdvance(text) for text in headers)
+        table.horizontalHeader().setMinimumSectionSize(max(160, width + 28))
+        for column, text in enumerate(headers):
+            table.horizontalHeaderItem(column).setToolTip(text)
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Interactive)
         table.setColumnWidth(0, 170 if table.width() < 950 else 199)

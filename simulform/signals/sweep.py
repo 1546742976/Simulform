@@ -5,14 +5,14 @@ from __future__ import annotations
 import re
 from copy import deepcopy
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from ..board import DesignError
 from .circuit import Experiment, compile_net
 from .lab import MODELS, run_lab
-from .report import engineering
 from .schema import Field, check_abort
-from .waves import fmt, number
+from .waves import NUMBER, fmt, notation, number
 
 LIMIT = 8
 # Keep curves and individual results available together on a desktop.
@@ -55,25 +55,32 @@ class Parameter:
         return self.spec.label + (" · " + self.spec.unit if self.spec.unit else "")
 
     def show(self, value):
-        return engineering(value, self.spec.unit, 9)
+        """A label can become the name of a saved experiment. Keep its exact setting."""
+        unit = self.spec.unit
+        if unit in ("Ω", "F", "H", "s", "Hz", "A", "V", "W", "m"):
+            digits, prefix = NUMBER.fullmatch(notation(value)).groups()
+            prefix = {"u": "µ", "meg": "M"}.get(prefix, prefix)
+            return f"{digits} {prefix}{unit}"
+        return f"{fmt(value)} {unit}".strip()
 
     def suggestion(self):
         """Start close to the current setting. Never silently change the input."""
         base = self.value
         if self.key == "pullup" and base in (2200.0, 4700.0):
             return "1k, 2.2k, 4.7k"
-        delta = abs(base) * 0.5 or 1.0
+        center = Decimal(str(base))
+        delta = abs(center) / 2 or Decimal(1)
         if self.spec.integer:
-            delta = max(1, round(delta))
+            delta = Decimal(max(1, round(delta)))
         numbers = []
         for value in (
             base,
             *self.suggested,
-            base - delta,
-            base + delta,
-            base + delta * 2,
-            base - delta * 0.5,
-            base + delta * 0.5,
+            float(center - delta),
+            float(center + delta),
+            float(center + delta * 2),
+            float(center - delta / 2),
+            float(center + delta / 2),
             self.spec.lo,
             self.spec.hi,
         ):
@@ -93,15 +100,16 @@ class Parameter:
 
         def param_text(v):
             if self.spec.unit in ("Ω", "F", "H", "s", "Hz", "A", "V", "W"):
-                shown = engineering(v, self.spec.unit, 14).removesuffix(self.spec.unit)
-                return shown.replace(" ", "").replace("µ", "u").replace("M", "meg")
+                return notation(v)
             return fmt(v)
 
         return ", ".join(param_text(v) for v in sorted(numbers))
 
     def vary(self, base, text):
         """Reject misspelled units, duplicates and out-of-range values up front."""
-        tokens = [s for s in re.split(r"[,，;；\s]+", text.strip()) if s]
+        # A space can separate cases or join a number and its unit (e.g. 50 kHz).
+        text = " ".join(text.split())
+        tokens = [s.strip() for s in re.split(r"[,，;；]| (?=[+\-.0-9])", text) if s.strip()]
         if not 2 <= len(tokens) <= LIMIT:
             raise DesignError(f"一次填写 2 到 {LIMIT} 个数值，用逗号或空格分开")
         cfg = base["config"]
@@ -110,7 +118,7 @@ class Parameter:
         for index, s in enumerate(tokens, 1):
             try:
                 val = self.spec.check(s)
-                if any(abs(v - val) <= 1e-13 * max(abs(v), abs(val)) for v in values):
+                if val in values:
                     raise DesignError("数值重复，请检查单位和倍率")
                 values.append(val)
                 # Attachments remain immutable. Only the configuration varies.
