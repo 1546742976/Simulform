@@ -1,5 +1,9 @@
 # Simulform
 
+**作者：ThomasYx**
+
+<!-- ThomasYx -->
+
 在 Windows 和 Linux 桌面上，打开 PCB、选定电源和负载、比较多组工况，也能从板上选取走线和器件，查看电压、电流和通信波形。计算在本地完成，原板图只读。
 
 [下载 Windows x64 和 Linux x86-64 便携版](https://github.com/1546742976/Simulform/releases/latest) · [中文快速入门](docs/quickstart.md) · [测试记录](docs/validation.md)
