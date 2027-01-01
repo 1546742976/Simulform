@@ -56,6 +56,7 @@ class BoardTools(QFrame):
     toggleFocus = Signal()
     restoreRequested = Signal()
     layoutRequested = Signal()
+    waveRequested = Signal()
 
     def __init__(self, view):
         super().__init__()
@@ -112,6 +113,9 @@ class BoardTools(QFrame):
         self.zoom_divider = line = divider(True)
         line.setFixedHeight(18)
         h.addWidget(line)
+        self.waves = btn("联动波形", "scope", self.waveRequested.emit, "tool", "板图与波形同屏  Ctrl+4")
+        self.waves.setCheckable(True)
+        h.addWidget(self.waves)
         self.add_panel(h, "result", "计算结果", "bottom", "Ctrl+2")
         self.add_panel(h, "editor", "工况设置", "tune", "Ctrl+3")
         self.views = btn("视图", style="flat", tip="选择面板、缩放与电压标注")
@@ -126,6 +130,8 @@ class BoardTools(QFrame):
             action = menu.addAction(title, lambda checked=False, k=name: self.dockChanged.emit(k))
             action.setCheckable(True)
             self.panels[name] = action
+        self.wave_action = menu.addAction("板图与波形同屏\tCtrl+4", self.waveRequested.emit)
+        self.wave_action.setCheckable(True)
         menu.addSeparator()
         self.tags = menu.addAction("端子电压标注\tT")
         self.tags.setCheckable(True)
@@ -164,6 +170,10 @@ class BoardTools(QFrame):
         self.view.tags = self.tags.isChecked()
         self.view.update()
 
+    def sync_wave(self, visible):
+        self.waves.setChecked(visible)
+        self.wave_action.setChecked(visible)
+
     def sync(self, kind, run):
         with QSignalBlocker(self.combo):
             for i, (key, w) in enumerate(self.modes.items()):
@@ -185,13 +195,15 @@ class BoardTools(QFrame):
             button = self.shortcuts[key]
             button.setText(long if width >= 1040 else short if width >= 596 else "")
         # A panel must keep its own close button when opening it narrows the board.
-        self.zoom_group.setVisible(width >= 412)
-        self.zoom_divider.setVisible(width >= 412)
-        self.flip.setVisible(width >= 455)
-        compact = width < self.group.sizeHint().width() + (582 if width >= 1040 else 485)
+        self.waves.setText("联动波形" if width >= 1040 else "波形" if width >= 596 else "")
+        self.waves.setVisible(width >= 387)
+        self.zoom_group.setVisible(width >= 460)
+        self.zoom_divider.setVisible(width >= 460)
+        self.flip.setVisible(width >= 495)
+        compact = width < self.group.sizeHint().width() + (664 if width >= 1040 else 550)
         self.combo.setVisible(compact)
         self.group.setVisible(not compact)
-        self.plus.setVisible(width >= 545)
-        self.minus.setVisible(width >= 545)
-        self.full.setVisible(width >= 373)
+        self.plus.setVisible(width >= 572)
+        self.minus.setVisible(width >= 572)
+        self.full.setVisible(width >= 425)
         super().resizeEvent(event)

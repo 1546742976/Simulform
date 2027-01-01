@@ -1,4 +1,4 @@
-"""Main desktop workspace. All numerical jobs run out of process and are cancellable."""
+"""Main desktop workspace. Solvers run off the UI thread and are cancellable."""
 
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ from ..demo import reference_board
 from ..importer import open_design
 from ..project import Project
 from ..results import Run, export_reports
+from .board_waves import BoardSplit
 from .canvas import Canvas
 from .controls import Editor
 from .exports import new_folder, output_file, write_png
@@ -303,14 +304,17 @@ class Window(QMainWindow):
         self.bar.toggleFocus.connect(self.toggle_focus)
         self.bar.restoreRequested.connect(self.restore_layout)
         self.bar.layoutRequested.connect(self.tidy)
+        self.bar.waveRequested.connect(lambda: self.waves.toggle())
         self.editor.readings.requested.connect(self.mode)
         v.addWidget(self.bar)
         self.modes = self.bar.modes
         self.zoom_text = self.bar.zoom_text
         self.flip_button = self.bar.flip
-        v.addWidget(self.view, 1)
+        self.deck = BoardSplit(self)
+        self.waves = self.deck.waves
+        v.addWidget(self.deck, 1)
         self.hint = ElidedLabel()
-        self.hint.setText("单击板图查看参数，滚轮缩放，按住拖动")
+        self.hint.setText("点焊盘或走线查看波形，滚轮缩放，按住拖动")
         self.hint.setAccessibleName("操作提示与坐标")
         self.statusBar().setContentsMargins(10, 0, 6, 0)
         self.statusBar().addWidget(self.hint, 1)
@@ -345,6 +349,7 @@ class Window(QMainWindow):
             ("Ctrl+1", lambda: self.toggle_dock("nav")),
             ("Ctrl+2", lambda: self.toggle_dock("result")),
             ("Ctrl+3", lambda: self.toggle_dock("editor")),
+            ("Ctrl+4", self.waves.toggle),
             ("Ctrl+F", self.search),
             ("Ctrl+P", self.quick.begin),
             ("F1", self.help),
@@ -420,6 +425,9 @@ class Window(QMainWindow):
 
     def set_layout(self, compact):
         self.compact_mode = compact
+        self.waves.show_split(False, manual=False)
+        self.waves.auto_open = True
+        self.deck.preference = "auto"
         self.focus_mode = False
         self.narrow_side = "editor"
         self.dock_state = dict.fromkeys(self.docks, not compact)
@@ -455,7 +463,10 @@ class Window(QMainWindow):
             show = self.dock_state[key]
             if show is None:
                 show = not self.compact_mode or (
-                    key == "editor" and self.project is not None and bool(self.project.board.source)
+                    key == "editor"
+                    and self.project is not None
+                    and bool(self.project.board.source)
+                    and self.waves.isHidden()
                 )
             if w < 1020 and key in ("nav", "editor") and key != self.narrow_side:
                 show = False
@@ -513,6 +524,7 @@ class Window(QMainWindow):
         self.view.set_board(b)
         self.nav.set_board(b)
         self.editor.load(project)
+        self.waves.install()
         if self.compact_mode and b.source:
             self.dock_state["editor"] = None
             self.narrow_side = "editor"
@@ -524,7 +536,7 @@ class Window(QMainWindow):
         self.message(
             "已打开本地板图，请核对端子、电压与负载电流"
             if b.source
-            else "单击板图查看参数，滚轮缩放，按住拖动"
+            else "点焊盘或走线查看波形，滚轮缩放，按住拖动"
         )
         self.quick.reload()
         self.imported.emit()
@@ -568,6 +580,7 @@ class Window(QMainWindow):
         self.editor.readings.set_field(self.view.kind)
         self.strip.sync()
         self.bar.sync(self.view.kind, r if valid else None)
+        self.waves.sync()
         self.quick.reload()
 
     def mode(self, key):
@@ -612,7 +625,9 @@ class Window(QMainWindow):
         self.view.selected = p
         self.view.focus_at(p.pos, self.project.board.terminal_layer(p) if p.layers else 0, p.net)
         self.picked(p)
-        if not picking:
+        if not picking and not self.waves.isHidden():
+            self.waves.picked(p, self.project.board.terminal_layer(p) if p.layers else 0, p.pos)
+        elif not picking:
             self.view.reopen_probe()
 
     def picked(self, p):
@@ -1026,7 +1041,7 @@ class Window(QMainWindow):
                 else:
                     self.results_page(self.result.compare)
             else:
-                self.message(f"已完成 {len(new)} 组工况    单击板图查看参数，点击读数切换分布图")
+                self.message(f"已完成 {len(new)} 组工况    点焊盘或走线查看波形，Ctrl+4 切换同屏")
         except (OSError, ValueError, KeyError) as e:
             self.message("未完成计算，请查看计算记录")
             self.errors[self.project.index] = str(e)
@@ -1046,6 +1061,10 @@ class Window(QMainWindow):
             return
         if not self.confirm_saved():
             event.ignore()
+            return
+        if not self.waves.shutdown():
+            event.ignore()
+            self.waves.job.finished.connect(self.close, Qt.SingleShotConnection)
             return
         if self.job:
             proc = self.job
@@ -1077,12 +1096,28 @@ def launch(file=None, smoke=None):
     window.show()
     if smoke:
 
-        def done(ok):
+        def save_screen(ok):
             def capture():
-                window.grab().save(str(smoke))
-                app.exit(0 if ok else 1)
+                saved = window.grab().save(str(smoke))
+                app.exit(0 if ok and saved else 1)
 
             QTimer.singleShot(180, capture)
+
+        def done(ok):
+            if not ok or file:
+                save_screen(ok)
+                return
+            # Exercise the packaged transient solver and both panes on the built-in board.
+            panel = window.waves
+
+            def compare():
+                panel.choose_difference((1, 2))
+                save_screen(panel.delta is not None and len(panel.scope.selected) == 3)
+
+            panel.updated.connect(compare, Qt.SingleShotConnection)
+            for name in ("J2.1", "J3.1"):
+                pin = window.project.board.pad(name)
+                panel.picked(pin, window.project.board.terminal_layer(pin), pin.pos)
 
         window.completed.connect(done)
         if file:

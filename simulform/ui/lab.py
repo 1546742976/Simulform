@@ -79,6 +79,8 @@ class SignalLab(QDialog):
         self.close_pending = False
         self.focus_snapshot = None
         self.last_data = None
+        self.link_requested = False
+        self.finished.connect(self.share_result)
         self.entry = None
         self.catalog = owner.project.analysis.get("experiments", [])
         if not isinstance(self.catalog, list):
@@ -190,11 +192,15 @@ class SignalLab(QDialog):
         status.addWidget(self.details)
         self.results.detailsChanged.connect(self.details_changed)
         status.addWidget(divider(True))
+        self.link = btn("板图同屏", "board", self.link_board, "mini", "在板图旁查看本次波形  Ctrl+4")
+        self.link.setEnabled(False)
+        status.addWidget(self.link)
         status.addWidget(btn("返回板图", "arrow", self.reject, "mini", "关闭信号与电路  Esc"))
         root.addWidget(footer)
         for key, action in [
             ("F5", self.start),
             ("Ctrl+1", self.toggle),
+            ("Ctrl+4", self.link_board),
             ("Ctrl+P", self.quick.begin),
             ("Ctrl+O", self.load),
             ("Ctrl+K", self.find),
@@ -252,6 +258,23 @@ class SignalLab(QDialog):
         super().reject()
         self.owner.activateWindow()
         QTimer.singleShot(0, self.owner, action)
+
+    def link_board(self):
+        if self.solver or not self.link.isEnabled():
+            self.status_text("先运行一个时域实验，再用 Ctrl+4 返回板图。", "需要波形", "warn")
+            return
+        if self.confirm():
+            self.link_requested = True
+            super().accept()
+
+    def share_result(self):
+        if self.owner.project is not self.project:
+            return
+        self.owner.waves.sync()
+        if self.last_data and not self.results.scope.stale:
+            self.owner.waves.remember(
+                self.last_data, self.results.scope.capture, open_on_board=self.link_requested
+            )
 
     def return_focus(self):
         graph = self.results.graphs.currentWidget()
@@ -464,6 +487,7 @@ class SignalLab(QDialog):
         return q == QMessageBox.Discard
 
     def invalidate(self):
+        self.link.setEnabled(False)
         self.reports_action.setEnabled(False)
         self.png_action.setEnabled(False)
         self.network_action.setEnabled(False)
@@ -545,6 +569,7 @@ class SignalLab(QDialog):
             c = task.capture
             self.last_data = task.data
             self.results.set_capture(c)
+            self.link.setEnabled(c.axis == "time" and len(c.x) > 1)
             self.reports_action.setEnabled(True)
             self.png_action.setEnabled(True)
             self.network_action.setEnabled(bool(c.info.get("touchstone") or c.info.get("port")))

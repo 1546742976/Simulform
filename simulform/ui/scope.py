@@ -52,6 +52,9 @@ class Scope(ProbeSurface):
         self.markers = []
         self.probe_line = None
         self.probe_y = 0.5
+        self.separate = False
+        self.channel_times = {}
+        self.channel_colors = {}
         self.setMouseTracking(True)
 
     def set_capture(self, capture):
@@ -62,6 +65,8 @@ class Scope(ProbeSurface):
         self.stale = False
         self.comparison = {}
         self.curves = capture.channels() if capture else {}
+        self.channel_times = getattr(capture, "channel_times", {})
+        self.channel_colors = getattr(capture, "channel_colors", {})
         self.selected = list(self.curves)[:8]
         if capture:
             self.selected = [k for k in capture.info.get("visible", self.selected) if k in self.curves]
@@ -97,15 +102,23 @@ class Scope(ProbeSurface):
         out = []
         for k in self.selected:
             v, unit = self.curves[k]
-            a, b = self.values_at(self.cursors, v, unit)
+            a, b = self.values_at(self.cursors, v, unit, k)
             out.append([k, engineering(a, unit, 6), engineering(b, unit, 6), engineering(b - a, unit, 6)])
         return out
 
-    def values_at(self, positions, values, unit):
+    def values_at(self, positions, values, unit, channel=None):
         # ADC codes remain latched until the next sample. Never interpolate a fractional code.
+        x = self.channel_times.get(channel, self.x)
         if unit == "code":
-            return values[np.maximum(0, np.searchsorted(self.x, positions, side="right") - 1)]
-        return np.interp(positions, self.x, values)
+            result = values[np.maximum(0, np.searchsorted(x, positions, side="right") - 1)]
+            return np.where((positions >= x[0]) & (positions <= x[-1]), result, np.nan)
+        return np.interp(positions, x, values, left=np.nan, right=np.nan)
+
+    def _band(self, x):
+        return slice(
+            max(0, np.searchsorted(x, self.start) - 1),
+            min(len(x), np.searchsorted(x, self.stop) + 1),
+        )
 
     def reopen_probe(self):
         if not self.capture or self.stale or not self.selected:
@@ -324,22 +337,23 @@ class Scope(ProbeSurface):
                 PALETTE[list(self.curves).index(name) % len(PALETTE)],
             )
 
+    def plot_groups(self):
+        groups = defaultdict(list)
+        for k in self.selected:
+            groups[k if self.separate else self.curves[k][1]].append(k)
+        return groups
+
     def render_curves(self, p):
         box = self.area()
         cap = self.capture
         cur = self.cursors[self.active]
         pointing = self.probe_visible and self.start <= cur <= self.stop
         nearest = None
-        groups = defaultdict(list)
-        for k in self.selected:
-            groups[self.curves[k][1]].append(k)
+        groups = self.plot_groups()
         dy = (box.height() + 22) / len(groups)
-        sel = slice(
-            max(0, np.searchsorted(self.x, self.start) - 1),
-            min(len(self.x), np.searchsorted(self.x, self.stop) + 1),
-        )
-        x = self.x[sel]
-        xx = box.left() + (x - self.start) / (self.stop - self.start) * box.width()
+        # Board probes can be from different experiments with different time grids.
+        # Draw the original samples, never extrapolate or stretch the shorter signal.
+        bands = {k: self._band(self.channel_times.get(k, self.x)) for k in self.selected}
         if cap.axis == "frequency":
             powers = np.arange(math.ceil(self.start), math.floor(self.stop) + 1)
             ticks = (
@@ -355,15 +369,24 @@ class Scope(ProbeSurface):
                 text = engineering(self.position(t), cap.x_unit, 5)
                 p.setPen(QColor("#acc2d2"))
                 p.drawText(QRectF(px - 45, box.bottom() + 9, 90, 22), Qt.AlignCenter, text)
-        for n, (unit, names) in enumerate(groups.items()):
+        for n, names in enumerate(groups.values()):
+            unit = self.curves[names[0]][1]
             region = QRectF(box.left(), box.top() + n * dy, box.width(), dy - 22)
-            all_values = [self.curves[k][0][sel] for k in names]
+            if self.separate or (self.channel_times and names[0].startswith("Δ")):
+                p.setPen(QColor(self.channel_colors[names[0]]))
+                caption = names[0] if names[0].startswith("Δ") else names[0].split()[0]
+                p.drawText(QRectF(4, region.top() - 19, 70, 18), Qt.AlignLeft, caption)
+            all_values = [self.curves[k][0][bands[k]] for k in names if bands[k].stop - bands[k].start >= 2]
             for k in names:
                 if k in self.comparison:
-                    vals = self.comparison[k][sel]
+                    vals = self.comparison[k][bands[k]]
                     good = vals[np.isfinite(vals)]
                     if len(good):
                         all_values.append(good)
+            if not all_values:
+                p.setPen(QColor("#b0c5d2"))
+                p.drawText(region, Qt.AlignCenter, "当前范围无采样")
+                continue
             lo, hi = limits(all_values)
             span = hi - lo
             grid = QPen(QColor("#293d50"), 1)
@@ -393,14 +416,20 @@ class Scope(ProbeSurface):
                         p.setPen(QPen(QColor("#857952"), 1, Qt.DashLine))
                         p.drawLine(QPointF(box.left(), py), QPointF(box.right(), py))
             for name in names:
-                color = PALETTE[list(self.curves).index(name) % len(PALETTE)]
+                color = (
+                    self.channel_colors.get(name) or PALETTE[list(self.curves).index(name) % len(PALETTE)]
+                )
+                sel = bands[name]
+                x = self.channel_times.get(name, self.x)[sel]
+                if len(x) < 2:
+                    continue
                 for alt in [False, True]:
                     if alt and name not in self.comparison:
                         continue
                     samples = self.comparison[name] if alt else self.curves[name][0]
                     y = samples[sel]
                     if pointing:
-                        value = self.values_at(cur, samples, unit)
+                        value = self.values_at(cur, samples, unit, name)
                         if math.isfinite(value):
                             py = region.top() + (hi - value) / span * region.height()
                             distance = abs(self.probe_y * self.height() - py)
@@ -428,7 +457,7 @@ class Scope(ProbeSurface):
                             Qt.RoundJoin,
                         )
                     )
-                    xp = xx[indices]
+                    xp = box.left() + (x[indices] - self.start) / (self.stop - self.start) * box.width()
                     if unit == "code":
                         xp, yp = np.repeat(xp, 2)[1:], np.repeat(yp, 2)[:-1]
                     p.drawPolyline(QPolygonF([QPointF(px, py) for px, py in zip(xp, yp, strict=True)]))
@@ -474,9 +503,10 @@ class Scope(ProbeSurface):
             _, name, alt, value, unit, color, py = nearest
             self.probe_line = name, alt
             cur = self.cursors[self.active]
-            i = np.searchsorted(self.x, cur)
-            exact = i < len(self.x) and self.x[i] == cur
-            axis = cap.x[i] if exact else self.position(cur)
+            times = self.channel_times.get(name, self.x)
+            i = np.searchsorted(times, cur)
+            exact = i < len(times) and times[i] == cur
+            axis = cap.x[i] if exact and not self.channel_times else self.position(cur)
             kind = "采样点" if exact else "保持值" if unit == "code" else "插值"
             if alt:
                 kind = "对比虚线"
