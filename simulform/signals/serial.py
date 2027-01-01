@@ -31,11 +31,19 @@ def hex_text(values):
     return " ".join("??" if b is None else f"{b:02X}" for b in values) or "—"
 
 
-def tran(text, probes, title, stop, step, notes, cancel, profile="analog"):
+def tran(text, probes, title, stop, step, notes, cancel, profile="analog", routes=None):
+    # Observe the actual series branch, not the driver or pull-up current.
+    # The middle node separates the R and L drops of the extracted pi network.
+    measured = list(probes)
+    for key in routes or ():
+        measured.extend((f"V({key}_PCB)", f"V({key}_SERIES)", f"I(Rpcb_{key})"))
     exp = Experiment(
-        title, "\n".join(text), probes, Analysis(duration=stop, step=step, profile=profile), notes=notes
+        title, "\n".join(text), measured, Analysis(duration=stop, step=step, profile=profile), notes=notes
     )
-    return simulate(exp, cancel=cancel)
+    capture = simulate(exp, cancel=cancel)
+    if routes:
+        capture.info["visible"] = probes
+    return capture
 
 
 def _i2c_samples(c, releases, high_time, lo, hi):
@@ -120,6 +128,7 @@ def i2c(v, project, cancel):
         ],
         cancel,
         profile="power_fine" if v.get("_routes") else "analog",
+        routes=v.get("_routes"),
     )
     lo, hi = 0.3 * vdd, 0.7 * vdd
     fast = v["rate"] > 100000
@@ -363,6 +372,7 @@ def uart(v, project, cancel):
         ],
         cancel,
         profile="power_fine" if v.get("_routes") else "analog",
+        routes=v.get("_routes"),
     )
     return serial_results(
         c, "V(RX)", data, 0.3 * vdd, 0.7 * vdd, 0.5 * vdd, v["rxrate"], v["rate"], start + 0.5 * v["edge"]
@@ -441,6 +451,7 @@ def spi(v, project, cancel):
         ],
         cancel,
         profile="power_fine" if v.get("_routes") else "analog",
+        routes=v.get("_routes"),
     )
     clk = edges_at(c, "V(SCK)", 0.5 * vdd, rpol == rpha)
     valid = [t for t in clk if interp(c, "V(CS)", t) < 0.3 * vdd]

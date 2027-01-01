@@ -71,6 +71,7 @@ def run_adc(v, project, cancel):
         ],
         cancel,
         profile="power_fine" if v.get("_routes") else "analog",
+        routes=v.get("_routes"),
     )
     ideal = interp(c, "V(AMP)", stop_at)
     hold = interp(c, "V(HOLD)", stop_at)

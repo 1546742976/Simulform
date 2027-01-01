@@ -5,7 +5,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from heapq import heappop, heappush
 
 import shapely as sh
@@ -50,8 +50,8 @@ def connected_path(board, source, dest, materials):
     def join(a, b, segment=None, cost=0.0):
         if segment:
             cost = segment.length
-        graph[a].append((b, cost, segment))
-        graph[b].append((a, cost, segment))
+        graph[a].append((b, cost, segment, False))
+        graph[b].append((a, cost, segment, True))
 
     def place(i, point):
         d = round(paths[i].project(point), 8)
@@ -114,17 +114,24 @@ def connected_path(board, source, dest, materials):
         if n in ends:
             route = []
             while n in prev:
-                n, seg = prev[n]
+                n, seg, backward = prev[n]
                 if seg:
+                    # Keep distances referenced to the electrical source, including
+                    # paths that only use a reversed portion of an imported trace.
+                    if backward:
+                        if seg.curve is None:
+                            seg = replace(seg, layer=seg.next_layer, next_layer=seg.layer)
+                        else:
+                            seg = replace(seg, curve=seg.curve.reverse())
                     route.append(seg)
             if not route:
                 raise DesignError("两个焊盘间没有可量取的走线")
             return route[::-1], traces
-        for m, cost, seg in graph[n]:
+        for m, cost, seg, backward in graph[n]:
             total = d + cost
             if distance.get(m, math.inf) > total:
                 distance[m] = total
-                prev[m] = (n, seg)
+                prev[m] = (n, seg, backward)
                 heappush(pending, (total, m))
     raise DesignError("两个焊盘之间未找到连续的走线与过孔。大面积铺铜和跨元件路径请使用板级求解。")
 
@@ -133,7 +140,7 @@ def route_options(board):
     by_net = defaultdict(list)
     traces = {t.net for t in board.traces if t.net}
     for p in board.pads:
-        if p.net in traces and p.plated:
+        if p.net in traces and p.layers and (not p.drill or p.plated):
             by_net[p.net].append(p)
     return {k: pins for k, pins in sorted(by_net.items()) if len(pins) > 1}
 
@@ -256,6 +263,7 @@ def extract(project, spec, cancel=None):
                 ident=seg.ident,
                 layer=k + 1,
                 kind="trace",
+                centerline_mm=list(seg.curve.coords),
                 reference_layer=adj + 1,
                 method=method,
                 length_mm=length,
@@ -295,7 +303,12 @@ def extract(project, spec, cancel=None):
         fingerprint=board.fingerprint,
         source=a.name,
         destination=b.name,
+        source_id=a.ident,
+        destination_id=b.ident,
         condition=project.case.name,
+        condition_signature=project.signature(project.index),
+        er_override=spec.get("er"),
+        field_requested=bool(spec.get("field")),
         temperature_c=temp,
         net=a.net,
         reference=ref,
