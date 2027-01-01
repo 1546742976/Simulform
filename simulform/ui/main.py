@@ -39,11 +39,14 @@ from .panels import Navigator, ResultsPane
 from .style import btn, divider, icon, label, layout, pane, row, set_glyph, state, theme
 from .workspace import BoardTools, ElidedLabel
 
-BOARDS = (
-    "*.epro2 *.epro *.epcb2 *.eprj3 *.epcb *.epru *.PcbDoc *.pcbdoc *.PrjPcb *.prjpcb *.json *.zip *.sform"
-)
+BOARDS = "*.epro2 *.epro *.epcb2 *.eprj3 *.epcb *.epru *.PcbDoc *.pcbdoc *.PrjPcb *.prjpcb *.json *.JSON *.zip *.sform"
 LAB_FILES = "*.cir *.sp *.spice *.net *.CIR *.SP *.SPICE *.NET *.s*p *.ts *.S*P *.TS"
-FORMATS = f"所有支持文件 ({BOARDS} {LAB_FILES});;PCB 设计与仿真工程 ({BOARDS});;Touchstone 和网表 ({LAB_FILES});;所有文件 (*)"
+FORMATS = (
+    f"所有支持文件 ({BOARDS} {LAB_FILES});;PCB 设计与仿真工程 ({BOARDS});;"
+    f"信号实验设置 (*.json *.JSON);;Touchstone 和网表 ({LAB_FILES});;所有文件 (*)"
+)
+EXPERIMENT_LIMIT = 16 * 1024 * 1024  # Same bound as signals.lab.recipe, not the PCB limit.
+JSON_HINT = "请选择立创标准版 PCB JSON 或 Simulform 实验设置（experiment.json），不要选择结果文件。"
 SAMPLES = {
     "I²C 上拉与波形对照": "SF-01-signals.sform",
     "固件反馈与双芯片": "SF-01-firmware.sform",
@@ -55,6 +58,60 @@ SAMPLES = {
 
 def is_lab_file(path):
     return bool(re.fullmatch(r"\.(s\d{1,2}p|ts|cir|net|sp|spice)", Path(path).suffix, re.IGNORECASE))
+
+
+def open_as_lab(path):
+    """Identify an experiment only on open. Its normal loader still validates and runs it."""
+    path = Path(path)
+    if is_lab_file(path):
+        return not path.is_dir()
+    if path.suffix.lower() != ".json" or not path.is_file():
+        return False
+    size = path.stat().st_size
+    if size > EXPERIMENT_LIMIT:
+        return False
+    with path.open("rb") as f:
+        prefix = f.read(4096)
+        # The board reader also accepts renamed archives and wrapped EasyEDA documents.
+        if prefix.startswith(b"PK\x03\x04") or re.match(
+            rb'(?:\xef\xbb\xbf)?\s*\{\s*"(?:head|shape|dataStr|layers|canvas)"\s*:', prefix
+        ):
+            return False
+        raw = prefix + f.read(max(0, size + 1 - len(prefix)))
+    if len(raw) != size:
+        raise DesignError("读取时文件大小发生变化，请重新打开")
+    try:
+        data = json.loads(raw.decode("utf-8-sig"))
+    except json.JSONDecodeError as exc:
+        raise DesignError(f"JSON 格式错误，第 {exc.lineno} 行，第 {exc.colno} 列。") from exc
+    except UnicodeDecodeError as exc:
+        raise DesignError("JSON 文件需要使用 UTF-8 编码。") from exc
+    except (ValueError, RecursionError) as exc:
+        raise DesignError("JSON 数值过长或嵌套层数过多。") from exc
+    if not isinstance(data, dict):
+        raise DesignError(JSON_HINT)
+    if data.keys() & {"head", "shape", "dataStr", "layers", "canvas"}:
+        return False
+
+    from ..signals.lab import MODELS
+
+    if "circuit" in data:
+        kind, config = "circuit", data
+    else:
+        kind, config = data.get("type"), data.get("config")
+    if not isinstance(kind, str) or (kind != "circuit" and kind not in MODELS):
+        raise DesignError(JSON_HINT)
+    if not isinstance(config, dict):
+        raise DesignError("实验设置缺少有效的 config 对象。请打开导出的 experiment.json。")
+    if kind == "circuit":
+        from ..signals.circuit import Experiment
+
+        Experiment.from_data(config)
+    else:
+        if not isinstance(config.get("name", ""), str):
+            raise DesignError("实验名称需要使用文本。")
+        MODELS[kind].values(config.get("params"))
+    return True
 
 
 class Reader(QThread):
@@ -85,8 +142,9 @@ class Window(QMainWindow):
     completed = Signal(bool)
     imported = Signal()
 
-    def __init__(self, start_demo=True):
+    def __init__(self, start_demo=True, *, smoke=False):
         super().__init__()
+        self.smoke = smoke
         self.setWindowTitle("Simulform")
         area = self.screen().availableGeometry()
         self.resize(min(1480, area.width() - 30), min(920, area.height() - 70))
@@ -128,7 +186,9 @@ class Window(QMainWindow):
         self.stats = ElidedLabel("sub")
         head.addWidget(self.stats)
         h.addWidget(self.doc, 1)
-        self.open_button = btn("打开", "open", self.open_dialog, "flat", "打开设计或仿真工程  Ctrl+O", 17)
+        self.open_button = btn(
+            "打开", "open", self.open_dialog, "flat", "打开设计、工程或信号实验  Ctrl+O", 17
+        )
         h.addWidget(self.open_button)
         self.projects = btn("工程", "board", style="flat", tip="切换工程与样例", size=17)
         pm = QMenu(self)
@@ -496,7 +556,7 @@ class Window(QMainWindow):
         if self.job or self.reader:
             self.message("请先停止当前计算或等待导入完成")
             return
-        name, _ = QFileDialog.getOpenFileName(self, "打开板图、仿真工程、网表或网络文件", "", FORMATS)
+        name, _ = QFileDialog.getOpenFileName(self, "打开板图、工程、信号实验、网表或网络文件", "", FORMATS)
         if name:
             self.open_file(name)
 
@@ -528,9 +588,16 @@ class Window(QMainWindow):
     def open_file(self, path, design=None, key=None):
         if self.job or self.reader:
             return
-        if not design and is_lab_file(path) and not Path(path).is_dir():
-            self.signals(Path(path))
+        try:
+            if not design and open_as_lab(path):
+                self.signals(Path(path))
+                return
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, "无法打开文件", str(exc))
             return
+        self._open_board(path, design, key)
+
+    def _open_board(self, path, design=None, key=None):
         if not design and not self.confirm_saved():
             return
         self.reader = Reader(self, path, design, key)
@@ -542,9 +609,16 @@ class Window(QMainWindow):
         self.reader.start()
 
     def read_error(self, text):
+        if self.reader.source.suffix.lower() == ".json":
+            text += "\n" + JSON_HINT + " 信号实验设置上限为 16 MiB。"
         self.reader = None
         self.set_busy(False)
         self.refresh()
+        if self.smoke:
+            if sys.stderr:
+                print(text, file=sys.stderr)
+            QApplication.exit(2)
+            return
         QMessageBox.warning(self, "无法导入板图", text)
 
     def received(self, data):
@@ -571,7 +645,10 @@ class Window(QMainWindow):
             event.acceptProposedAction()
 
     def dropEvent(self, event):
-        self.open_file(event.mimeData().urls()[0].toLocalFile())
+        urls = event.mimeData().urls()
+        if not self.job and not self.reader and urls and urls[0].isLocalFile():
+            event.acceptProposedAction()
+            self.open_file(urls[0].toLocalFile())
 
     def diagnostics(self):
         b = self.project.board
@@ -852,15 +929,23 @@ class Window(QMainWindow):
 
 
 def launch(file=None, smoke=None):
-    if file and is_lab_file(file) and not Path(file).is_dir():
-        from .lab import launch_lab
+    error = None
+    try:
+        if file and open_as_lab(file):
+            from .lab import launch_lab
 
-        return launch_lab(file, smoke=smoke)
+            return launch_lab(file, smoke=smoke)
+    except (OSError, ValueError, TypeError, AttributeError, IndexError, KeyError, OverflowError) as exc:
+        if Path(file).suffix.lower() != ".json":
+            raise
+        error = f"无法打开 JSON 文件。\n{exc}"
+        if smoke:
+            raise DesignError(error) from exc
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("Simulform")
     app.setApplicationVersion(__version__)
     theme(app)
-    window = Window(not file)
+    window = Window(not file, smoke=bool(smoke))
     window.show()
     if smoke:
 
@@ -875,6 +960,8 @@ def launch(file=None, smoke=None):
         if file:
             window.imported.connect(window.all_cases)
         QTimer.singleShot(240000, lambda: app.exit(3))
-    if file:
-        window.open_file(file)
+    if error:
+        QMessageBox.warning(window, "无法打开文件", error)
+    elif file:
+        window._open_board(file)
     return app.exec()
