@@ -145,6 +145,59 @@ def route_options(board):
     return {k: pins for k, pins in sorted(by_net.items()) if len(pins) > 1}
 
 
+def trace_mode(board, settings, materials, planes, ref, seg, unknown, *, er=None, field=False):
+    """Shared stack and return-coverage calculation for one physical trace."""
+    k, length = seg.layer, seg.length
+    precise = settings.precise
+    width = seg.width
+    if width <= 0:
+        raise DesignError("走线缺少有效线宽")
+    thick = materials.copper_um[k] * 0.001
+    choices = []
+    for neighbor in (k - 1, k + 1):
+        if not 0 <= neighbor < len(board.layers):
+            continue
+        plane = planes.get((ref, neighbor))
+        covered = seg.curve.intersection(plane).length if plane is not None else 0.0
+        height = abs(materials.z[k] - materials.z[neighbor]) - 0.5 * (
+            thick + materials.copper_um[neighbor] * 0.001
+        )
+        choices.append((covered, neighbor, float(height)))
+    choices.sort(key=lambda x: (-round(x[0], 7), x[2]))
+    coverage, adj, h = choices[0]
+    uncovered = max(0.0, length - coverage)
+    interface = min(k, adj)
+    default = board.layers[interface].er
+    er = er if er is not None else default
+    if er is None:
+        if precise:
+            raise DesignError("精确模式需要层间介电常数")
+        er = 4.2
+        unknown.add("介电常数按 4.2 估算")
+    er = bounded(er, "相对介电常数", 1.0, 100.0)
+    gaps = settings.gaps_mm
+    if (len(gaps) <= interface or gaps[interface] is None) and board.layers[
+        interface
+    ].dielectric_mm is None:
+        if precise:
+            raise DesignError("精确模式需要所经介质层的实际厚度")
+        unknown.add("层间距来自板厚和已知铜厚分配")
+    upper = choices[1][2] if len(choices) == 2 and choices[1][0] >= 0.98 * length else None
+    if len(choices) == 2 and upper is None:
+        unknown.add("内层仅有一侧参考面，按单侧均匀介质估算")
+    if precise and uncovered > max(0.005, 0.02 * length):
+        raise DesignError("精确模式下相邻参考层存在缺口，请检查回流路径或选用快速估算")
+    if upper is not None or len(choices) == 2 or field or precise:
+        # A distant symmetric dielectric boundary replaces air for a buried trace with one reference.
+        top = upper if upper is not None else (h * 20 if len(choices) == 2 else None)
+        mode = section(float(width), h, float(thick), er, upper=top, resolution=26 if precise else 18).odd
+        method = "2D"
+    else:
+        mode = microstrip(width, h, thick, er)
+        method = "HJ"
+    return mode, method, adj, h, thick, er, uncovered
+
+
 def extract(project, spec, cancel=None):
     if not project or not isinstance(spec, dict):
         raise DesignError("走线提取需要对应的 PCB 工程")
@@ -161,7 +214,6 @@ def extract(project, spec, cancel=None):
     if len(board.layers) < 2:
         raise DesignError("阻抗提取至少需要两层铜")
     settings = project.case.settings
-    precise = settings.precise
     unresolved = [q for q in board.issues if q.blocking and q.net in (a.net, ref, "*")]
     if unresolved:
         raise DesignError("导入问题影响所选信号与参考层，请先查看导入检查\n" + str(unresolved[0]))
@@ -201,55 +253,18 @@ def extract(project, spec, cancel=None):
         totals["length_mm"] += length
         layers.add(k)
         width = seg.width
-        if width <= 0:
-            raise DesignError("走线缺少有效线宽")
-        thick = materials.copper_um[k] * 0.001
-        choices = []
-        for neighbor in (k - 1, k + 1):
-            if not 0 <= neighbor < len(board.layers):
-                continue
-            plane = planes.get((ref, neighbor))
-            covered = seg.curve.intersection(plane).length if plane is not None else 0.0
-            height = abs(materials.z[k] - materials.z[neighbor]) - 0.5 * (
-                thick + materials.copper_um[neighbor] * 0.001
-            )
-            choices.append((covered, neighbor, float(height)))
-        choices.sort(key=lambda x: (-round(x[0], 7), x[2]))
-        coverage, adj, h = choices[0]
-        uncovered = max(0.0, length - coverage)
+        mode, method, adj, h, thick, er, uncovered = trace_mode(
+            board,
+            settings,
+            materials,
+            planes,
+            ref,
+            seg,
+            unknown,
+            er=spec.get("er"),
+            field=spec.get("field", False),
+        )
         totals["uncovered_mm"] += uncovered
-        interface = min(k, adj)
-        default = board.layers[interface].er
-        user_er = spec.get("er")
-        er = user_er if user_er is not None else default
-        if er is None:
-            if precise:
-                raise DesignError("精确模式需要层间介电常数")
-            er = 4.2
-            unknown.add("介电常数按 4.2 估算")
-        er = bounded(er, "相对介电常数", 1.0, 100.0)
-        gaps = settings.gaps_mm
-        if (len(gaps) <= interface or gaps[interface] is None) and board.layers[
-            interface
-        ].dielectric_mm is None:
-            if precise:
-                raise DesignError("精确模式需要所经介质层的实际厚度")
-            unknown.add("层间距来自板厚和已知铜厚分配")
-        upper = choices[1][2] if len(choices) == 2 and choices[1][0] >= 0.98 * length else None
-        if len(choices) == 2 and upper is None:
-            unknown.add("内层仅有一侧参考面，按单侧均匀介质估算")
-        if precise and uncovered > max(0.005, 0.02 * length):
-            raise DesignError("精确模式下相邻参考层存在缺口，请检查回流路径或选用快速估算")
-        if upper is not None or len(choices) == 2 or spec.get("field", False) or precise:
-            # A distant symmetric dielectric boundary replaces air for a buried trace with one reference.
-            top = upper if upper is not None else (h * 20 if len(choices) == 2 else None)
-            mode = section(
-                float(width), h, float(thick), er, upper=top, resolution=26 if precise else 18
-            ).odd
-            method = "2D"
-        else:
-            mode = microstrip(width, h, thick, er)
-            method = "HJ"
         r = rho * length / (thick * width)
         inductance = mode.l_h_m * length * 0.001
         capacitance = mode.c_f_m * length * 0.001
