@@ -16,7 +16,15 @@ python -m simulform
 
 开发环境用 Qt 离屏运行交互测试。命令行可指定 `QT_QPA_PLATFORM=offscreen` 和 `SIMULFORM_THEME=dark`，然后用 `python -m simulform --smoke output/desktop.png`。默认演示板会运行三组工况，显示 J2.1、J3.1 的波形与两点压差，截取真实界面并退出。缺少任一波形或截图保存失败时返回非零退出码。指定外部板图时只运行该板的工况。X11 也可用 `xvfb-run -a python -m simulform --smoke output/desktop.png`。
 
-用 `python -m simulform examples/SF-01-pad-signals.sform --smoke output/pad-signals.png` 验证焊盘激励。程序会等待工况和已设置信号源的测点算完，检查每个对应测点都来自焊盘仿真，再保存同屏截图。用 `python -m pytest -q tests/test_pad_*.py` 在支持通配符的终端运行相关测试，或在 PowerShell 中使用 `python -m pytest -q -k "test_pad_" -m "not external"`。数值测试需要能找到 ngspice。
+用下列命令验证焊盘激励。数值测试需要能找到 ngspice。截图命令会等待工况和测点求解完成，检查驱动和回流测点的数据来源，以及 U/I 同屏下的配对通道。
+
+```sh
+python -m simulform examples/SF-01-pad-signals.sform --smoke output/pad-signals.png
+python -m simulform examples/SF-01-multiple-sources.sform --smoke output/multiple-sources.png
+python -m pytest -q -k "test_pad_ or test_coupled_pads or test_multi_pad_ui" -m "not external"
+```
+
+准备好 Loop0 充电板、RA6E2 和 AD 名片后，运行 `python -m pytest -q -m external tests/test_pad_network.py tests/test_pad_return.py tests/test_coupled_pads.py`。检查双格式铜路、回流端口矩阵、同网多源调频以及负端测点缓存。样板不随包分发，缺少时用 `-ra` 查看所需路径。
 
 ## 公开样板与数值对照
 
