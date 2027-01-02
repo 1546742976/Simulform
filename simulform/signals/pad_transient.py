@@ -1,4 +1,4 @@
-"""Simulate a single driven PCB net at all selected points in one transient analysis.
+"""Solve all PCB sources, loads and the shared return copper in one analysis.
 
 Only numeric model values and locally generated node names reach ngspice. PCB
 labels and user-entered descriptions are display metadata, never deck fragments.
@@ -6,104 +6,22 @@ labels and user-entered descriptions are display metadata, never deck fragments.
 
 from __future__ import annotations
 
-from collections import OrderedDict, defaultdict, deque
+from collections import OrderedDict, defaultdict
 
 import numpy as np
 
-from ..board import DesignError, Pad, Trace, Via
+from ..board import DesignError, Pad, Via
 from .capture import Capture
 from .ngspice import solve_encoded
+from .pad_deck import Line, Port, compile_deck, ground, sweep
 from .pad_network import build_network
+from .pad_return import build_return
+from .pad_setup import return_pad
 from .pointwaves import Curve, Reading
 from .report import engineering
 from .schema import check_abort
-from .waves import fmt
 
 _ERRORS = (OSError, ValueError, RuntimeError, KeyError, TypeError, ArithmeticError)
-
-
-def _line_sensors(graph, spots):
-    """Choose the series arm toward a probe, only on an unambiguous path from the driver."""
-    edges = defaultdict(list)
-    for i, e in enumerate(graph.edges):
-        edges[e.a].append((e.b, i, -1))
-        edges[e.b].append((e.a, i, 1))
-    levels = {graph.source: 0}
-    queue = deque([graph.source])
-    while queue:
-        node = queue.popleft()
-        for child, _, _ in edges[node]:
-            if child not in levels:
-                levels[child] = levels[node] + 1
-                queue.append(child)
-    out = {}
-    for spot in spots:
-        node = graph.probes.get(spot.number)
-        if node not in levels or not isinstance(spot.obj, (Trace, Via)) or len(edges[node]) > 2:
-            continue
-        incoming = [(i, sign) for parent, i, sign in edges[node] if levels[parent] < levels[node]]
-        if len(incoming) == 1:
-            out[spot.number] = incoming[0]
-    return out
-
-
-def _copper(graph, sensors):
-    for i, e in enumerate(graph.edges):
-        a, b = f"n{e.a}", f"n{e.b}"
-        if e.c_f:
-            half = fmt(e.c_f / 2.0)
-            yield f"C{i}a {a} 0 {half}"
-            yield f"C{i}b {b} 0 {half}"
-        if i in sensors:
-            yield f"Vwire{i} {a} w{i} 0"
-            a = f"w{i}"
-        if e.l_h:
-            yield f"L{i} {a} m{i} {fmt(e.l_h)}"
-            a = f"m{i}"
-        yield f"R{i} {a} {b} {fmt(e.r_ohm)}"
-
-
-def _termination(index, node, load):
-    name = f"load{index}"
-    yield f"V{name} n{node} {name} 0"
-    if load.kind in ("resistor", "rc", "rl"):
-        tail = f"coil{index}" if load.kind == "rl" else "0"
-        yield f"R{name} {name} {tail} {fmt(load.resistance_ohm)}"
-    if load.kind in ("capacitor", "rc"):
-        yield f"C{name} {name} 0 {fmt(load.capacitance_f)}"
-    if load.kind == "rl":
-        yield f"L{name} coil{index} 0 {fmt(load.inductance_h)}"
-    if load.kind == "current":
-        yield f"I{name} {name} 0 {fmt(load.current_a)}"
-
-
-def _deck(circuit, graph, sensors, duration, temperature):
-    drive = circuit.drive
-    body = [
-        "Simulform PCB pad stimulus",
-        ".options method=gear maxord=2 reltol=1e-5 abstol=1e-12 vntol=1e-8",
-        ".temp " + fmt(temperature),
-    ]
-    excitation = drive.spice(duration)
-    if drive.kind == "voltage":
-        body.extend((f"Vinput raw 0 {excitation}", f"Rsrc raw port {fmt(drive.resistance_ohm)}"))
-    else:
-        body.extend((f"Iinput 0 port {excitation}", f"Rsrc port 0 {fmt(drive.resistance_ohm)}"))
-    body.append(f"Vout port n{graph.source} 0")
-    wires = sorted({i for i, _ in sensors.values()})
-    body.extend(_copper(graph, wires))
-    save = ["i(vout)"]
-    save.extend(f"v(n{node})" for node in sorted(set(graph.probes.values())))
-    save.extend(f"i(vwire{i})" for i in wires)
-    for i, (pin, load) in enumerate(circuit.loads):
-        body.extend(_termination(i, graph.loads[pin], load))
-        save.append(f"i(vload{i})")
-    for i in range(0, len(save), 10):
-        body.append(".save " + " ".join(save[i : i + 10]))
-    # Breakpoints from the source shape are additional to this sampling ceiling.
-    step = fmt(duration / 1600)
-    body.extend((".op" if drive.constant else f".tran {step} {fmt(duration)} 0 {step}", ".end", ""))
-    return "\n".join(body)
 
 
 def _focus(drive):
@@ -138,31 +56,59 @@ def _response(times, voltage, current):
     )
 
 
-def _measure(project, circuit, graph, spots, cancel):
-    source = project.board.by_id[circuit.source]
-    drive = circuit.drive
-    title = f"{source.name} · {drive.summary()}"
-    missing = {
-        spot.number: Reading(title, reason=graph.missing.get(spot.number, "测点与信号源未连通"))
-        for spot in spots
-        if spot.number not in graph.probes
-    }
-    if not graph.probes:
+def _weighted(weights, read):
+    """Sample a reduced sheet using the same terminal basis as its admittance."""
+    return sum(coefficient * read(node) for node, coefficient in weights.items())
+
+
+def _contact_notes(lines):
+    out = []
+    for line in lines:
+        if len(lines) > 1:
+            out.append("网络 " + line.circuit.net)
+        for p in line.ports:
+            neg = p.negative.name if p.negative else "理想地"
+            if p.role == "source":
+                kind = "电压源" if p.item.kind == "voltage" else "电流源"
+                resistance = engineering(p.item.resistance_ohm, "Ω")
+                out.append(
+                    f"{p.pad.name} ↔ {neg}   {kind} · {p.item.summary()} · {p.item.phase_deg:g}° · 内阻 {resistance}"
+                )
+            else:
+                out.append(f"{p.pad.name} ↔ {neg}   {p.item.summary()}")
+    return out
+
+
+def _measure(project, lines, model, spots, cancel):
+    sources = [p for line in lines for p in line.ports if p.role == "source"]
+    first = sources[0]
+    timing = sweep([p.item for p in sources])
+    ref = first.negative.name if first.negative else "理想地"
+    if len(sources) == 1:
+        title = f"{first.pad.name} · {first.item.summary()}"
+    else:
+        name = first.pad.net if len(lines) == 1 else f"{len(lines)} 网共用 {first.negative.net}"
+        loads = sum(len(line.circuit.loads) for line in lines)
+        title = f"{name} · {len(sources)} 源 · {loads} 负载"
+    missing = {}
+    for graph in [line.graph for line in lines] + ([model] if model else []):
+        missing.update({n: Reading(title, reason=note) for n, note in graph.missing.items()})
+    if all(spot.number in missing for spot in spots):
         return missing
-    duration = 40e-6 if drive.shape == "dc" else 4.0 / drive.frequency_hz
-    sensors = _line_sensors(graph, spots)
-    deck = _deck(circuit, graph, sensors, duration, project.case.settings.temperature_c)
     check_abort(cancel)
-    data, engine, warnings = solve_encoded(deck, cancel=cancel, timeout=15)
+    deck = compile_deck(lines, model, timing, project.case.settings.temperature_c)
+    data, engine, warnings = solve_encoded(deck, cancel=cancel, timeout=20)
     check_abort(cancel)
-    if drive.constant:
-        # A constant input has one operating point. Avoid turning transient
-        # integration roundoff into spurious microvolt ripple or frequency.
-        t = np.array([0.0, duration])
+    if timing.dc:
+        t = np.array([0.0, timing.duration])
         data = {k: np.repeat(v[0], 2) for k, v in data.items()}
     else:
         t = data["time"]
-    if len(t) < 2 or t[-1] < duration * (1 - 1e-8):
+    if (
+        len(t) < 2
+        or t[-1] < timing.duration * (1 - 1e-8)
+        or not all(np.isfinite(v).all() for v in data.values())
+    ):
         raise DesignError("焊盘仿真未完成，请检查参数和连接")
     values, units = {}, {}
     channels = defaultdict(list)
@@ -172,70 +118,156 @@ def _measure(project, circuit, graph, spots, cancel):
         units[key] = unit
         channels[n].append(Curve(caption, t, x, unit, note))
 
-    ref = circuit.reference or "理想地"
-    notes = [
-        "只接入手动放置的源和负载，未模拟板上其他器件。走线采用集中 π 型网络，未模拟分布式行波。",
-        *drive.notes(),
-        *graph.notes,
-    ]
-    if drive.constant:
-        notes.insert(0, "直流工作点，按恒定值显示，未施加上电边沿。")
-    if drive.kind == "current":
-        notes.insert(0, "理想电流源并联内阻，未设置输出限压，轻载时可能产生很高的电压。")
+    notes = list(timing.notes)
+    if model:
+        notes.extend([f"电压基准为首个源的回流焊盘 {ref}。端电压减去了本地回流电位。", *model.notes])
+        if any(e.c_f for line in lines for e in line.graph.edges):
+            notes.append("π 型线路的两端电容分别接至邻近端口的回流点，未建模分布式回流电感和互耦。")
+    notes.append("只接入手动放置的源和负载。未模拟其他器件、未选支路和分布式行波。")
+    for p in sources:
+        notes.extend(p.item.notes())
+        if p.item.kind == "current":
+            notes.append("理想电流源并联内阻，未设置输出限压，轻载时可能产生很高的电压。")
+    for line in lines:
+        notes.extend(line.graph.notes)
+
+    ground_v = [np.zeros_like(t)]
+    if model:
+        ground_v.extend(data[f"v({ground(j)})"] for j in range(1, len(model.conductance)))
+    ground_samples = np.asarray(ground_v) if model and model.voltages else None
     response = {}
-    load_indices = {pid: (i, load) for i, (pid, load) in enumerate(circuit.loads)}
+    port_response = {"source": {}, "load": {}}
+    roles = defaultdict(list)
+    for line in lines:
+        for p in line.ports:
+            returning = ground_v[p.ret]
+            v = data[f"v({p.node})"] - returning
+            i = data[p.amps]
+            stats = _response(t, v, i)
+            if model:
+                stats.update(low_return_v=float(returning.min()), high_return_v=float(returning.max()))
+            if p.role == "source":
+                stats["min_a"] = float(i.min())
+                # A negative half-cycle driving a resistor still delivers
+                # energy. Report backfeed only for current into a positive pin.
+                stats["reverse_a"] = float(i.min(where=v > 1e-9, initial=0.0))
+                if len(line.circuit.sources) > 1 and stats["reverse_a"] < -max(
+                    1e-9, stats["peak_a"] * 1e-6
+                ):
+                    warnings.append(
+                        f"{p.pad.name} 存在倒灌，正电压时最低源电流 {engineering(stats['reverse_a'], 'A')}，请核对并联驱动能力。"
+                    )
+            elif p.item.kind == "current" and p.item.current_a and stats["low_v"] < -1e-6:
+                warnings.append(f"{p.pad.name} 的理想恒流负载使端电压为负，请检查驱动能力")
+            port_response[p.role][p.pad.ident] = stats
+            roles[p.pad.ident].append(p)
+    signal = {line.circuit.net: line for line in lines}
     for spot in spots:
         n = spot.number
-        if n not in graph.probes:
+        if n in missing:
             continue
-        node = graph.probes[n]
-        voltage = data[f"v(n{node})"]
-        pin = (
-            spot.obj.ident
-            if isinstance(spot.obj, Pad) and spot.layer == project.board.terminal_layer(spot.obj)
-            else None
-        )
-        note = f"{spot.name} 对 {ref}"
-        if pin in load_indices:
-            note += "  ·  " + load_indices[pin][1].summary()
-        add(n, f"V(P{n})", voltage, "V", "端电压", note)
-        if pin == circuit.source:
-            add(n, "I(source)", data["i(vout)"], "A", "源电流", f"{source.name} 流入板内的净电流")
-            if drive.kind == "voltage":
-                add(n, "V(input)", drive.samples(t), "V", "设定电压", "串联内阻前的理想电压源")
+        line = signal.get(spot.obj.net)
+        if line is None:
+            if model is None or n not in model.voltages:
+                missing[n] = Reading(title, reason="此处未连到回流网络，请检查铜面和过孔")
+                continue
+            volts = model.voltages[n] @ ground_samples
+            note = f"{spot.name} 相对 {ref} 的回流电位"
+            if n not in model.currents:
+                note += "，此处无唯一可测截面，不能确定支路电流"
+            add(n, f"V(P{n})", volts, "V", "回流压降", note)
+            if n in model.currents:
+                amps = model.currents[n] @ ground_samples
+                add(n, f"I(P{n})", amps, "A", "回流电流", model.directions[n])
+            continue
+        graph = line.graph
+        if n not in graph.probes:
+            missing[n] = Reading(title, reason="测点与信号源未连通")
+            continue
+
+        def node_v(index, line=line):
+            return data[f"v({line.node(index)})"]
+
+        volts = node_v(graph.probes[n])
+        if n in graph.voltages:
+            volts = _weighted(graph.voltages[n], node_v)
+        contacts = []
+        if isinstance(spot.obj, Pad) and spot.layer == project.board.terminal_layer(spot.obj):
+            contacts = roles[spot.obj.ident]
+        contact = contacts[0] if contacts else None
+        g = ground_v[contact.ret] if contact else ground_v[0]
+        datum = contact.negative.name if contact and contact.negative else ref
+        detail = f"{spot.name} 对 {datum}"
+        if contact and contact.role == "load":
+            detail += " · " + contact.item.summary()
+        if not contacts and n not in graph.sensors and n not in graph.currents:
+            detail += "，此处没有唯一可测支路电流"
+        add(n, f"V(P{n})", volts - g, "V", "端电压", detail)
+        for p in contacts:
+            response[f"{n}.{p.role}"] = port_response[p.role][p.pad.ident]
+            current = data[p.amps]
+            if p.role == "source":
+                key = str(p.index) if p.index else ""
+                add(
+                    n,
+                    f"I(source{key})",
+                    current,
+                    "A",
+                    "源电流",
+                    f"{p.pad.name} 流入板内为正，正端电压为正时负电流表示倒灌",
+                )
+                if p.item.kind == "voltage":
+                    add(n, f"V(input{key})", p.item.samples(t), "V", "设定电压", "串联内阻前的理想电压源")
+                else:
+                    add(
+                        n,
+                        f"I(input{key})",
+                        p.item.samples(t),
+                        "A",
+                        "设定电流",
+                        "未扣除并联内阻分流的理想电流源",
+                    )
             else:
-                add(n, "I(input)", drive.samples(t), "A", "设定电流", "未扣除并联内阻分流的理想电流源")
-            response[n, "source"] = _response(t, voltage, data["i(vout)"])
-        if pin in load_indices:
-            i, load = load_indices[pin]
-            add(n, f"I(load{i})", data[f"i(vload{i})"], "A", "负载电流", f"{spot.name} 流入负载为正")
-            response[n, "load"] = _response(t, voltage, data[f"i(vload{i})"])
-            if load.kind == "current" and load.current_a and np.min(voltage) < -1e-6:
-                warnings.append(f"{spot.name} 的理想恒流负载使端电压为负，请检查驱动能力")
-        if n in sensors:
-            i, sign = sensors[n]
-            add(
-                n,
-                f"I(P{n})",
-                sign * data[f"i(vwire{i})"],
-                "A",
-                "走线电流",
-                "测点靠近源端一侧的串联支路电流，沿源端到测点方向为正",
-            )
+                add(n, f"I(load{p.index})", current, "A", "负载电流", f"{p.pad.name} 流入负载为正")
+                if p.ret != contact.ret:
+                    add(
+                        n,
+                        f"V(load{p.index})",
+                        volts - ground_v[p.ret],
+                        "V",
+                        "负载端电压",
+                        f"{p.pad.name} 对 {p.negative.name}",
+                    )
+                    add(
+                        n,
+                        f"V(loadret{p.index})",
+                        ground_v[p.ret],
+                        "V",
+                        "负载回流压降",
+                        f"{p.negative.name} 对 {ref}",
+                    )
+        if model and contact:
+            add(n, f"V(ref{n})", g, "V", "回流压降", f"{datum} 对 {ref}")
+            add(n, f"V(abs{n})", volts, "V", "对基准电压", f"{spot.name} 对 {ref}，包含本地回流电位")
+        if n in graph.sensors:
+            i, sign, direction = graph.sensors[n]
+            label = "过孔电流" if isinstance(spot.obj, Via) else "走线电流"
+            add(n, f"I(P{n})", sign * data[f"i(v{line.wire(i)})"], "A", label, direction)
+        elif n in graph.currents and not contacts:
+            amps = _weighted(graph.currents[n], node_v)
+            add(n, f"I(P{n})", amps, "A", "走线电流", graph.directions[n])
     info = dict(
         title=title,
         engine=engine,
         model="pad_signals",
-        circuit=circuit.data(),
-        connections=[
-            (
-                f"参考 {ref}（理想回流）   "
-                f"{'串联' if drive.kind == 'voltage' else '并联'}内阻 {engineering(drive.resistance_ohm, 'Ω')}"
-            ),
-            *(f"{project.board.by_id[pin].name}    {load.summary()}" for pin, load in circuit.loads),
-        ],
-        focus=_focus(drive),
-        response={f"{n}.{role}": metrics for (n, role), metrics in response.items()},
+        circuit=lines[0].circuit.data(),
+        circuits=[line.circuit.data() for line in lines],
+        connections=_contact_notes(lines),
+        focus=_focus(timing.trigger) if not timing.dc else [timing.duration * 0.2, timing.duration * 0.7],
+        response=response,
+        port_response=port_response,
+        reference=ref,
+        physical=model is not None,
         notes=list(dict.fromkeys(notes)),
         warnings=warnings,
         spice=deck,
@@ -244,43 +276,122 @@ def _measure(project, circuit, graph, spots, cancel):
     return {**missing, **{n: Reading(title, tuple(items), capture=cap) for n, items in channels.items()}}
 
 
+def _sites(spots):
+    return tuple((s.number, id(s.obj), s.layer, s.xy) for s in spots)
+
+
+def _retain(cache, key, entry, limit):
+    cache[key] = entry
+    cache.move_to_end(key)
+    while len(cache) > limit:
+        cache.popitem(last=False)
+
+
 class PadSolver:
-    """One recent result per driven net. Editing a value reuses the physical network."""
+    """Reuse forward graphs, reduced return planes and unaffected captures independently."""
 
     def __init__(self):
+        self.forward = OrderedDict()
+        self.returns = OrderedDict()
         self.cache = OrderedDict()
+        self.contacts = OrderedDict()
 
-    def solve(self, project, circuit, spots, cancel=None):
-        if not circuit.drive:
-            return {s.number: Reading("焊盘负载", reason=f"请在 {circuit.net} 上添加信号源") for s in spots}
-        site = tuple((s.number, id(s.obj), s.layer, s.xy) for s in spots)
-        pins = tuple(pin for pin, _ in circuit.loads)
-        key = (project.signature(project.index), circuit.source, circuit.reference, pins, site)
+    def _line(self, project, circuit, number, points, stamp, cancel):
+        board = project.board
+        pins = tuple(pin for pin, _ in circuit.sources)
+        loads = tuple(pin for pin, _ in circuit.loads)
+        key = (stamp, pins, loads, circuit.reference, circuit.physical, _sites(points))
+        graph = self.forward.get(key)
+        if graph is None:
+            graph = build_network(
+                project,
+                board.by_id[pins[0]],
+                [board.by_id[k] for k in loads],
+                points,
+                circuit.reference,
+                sources=[board.by_id[k] for k in pins[1:]],
+                physical=circuit.physical,
+                cancel=cancel,
+            )
+            check_abort(cancel)
+            _retain(self.forward, key, graph, 16)
+        else:
+            self.forward.move_to_end(key)
+        return Line(number, circuit, graph, [])
+
+    def _return(self, project, pads, points, stamp, cancel):
+        key = (stamp, tuple(dict.fromkeys(p.ident for p in pads)))
+        sites = _sites(points)
+        result = None
+        if entry := self.returns.get(key):
+            self.returns.move_to_end(key)
+            if sites == entry[0]:
+                return entry[1]
+            result = entry[1].resample(points, cancel=cancel)
+        if result is None:
+            result = build_return(project, pads, points, cancel=cancel)
+        check_abort(cancel)
+        _retain(self.returns, key, (sites, result), 2)
+        return result
+
+    def _connect(self, project, lines, return_spots, stamp, cancel):
+        board = project.board
+        negative = {}
+        for line in lines:
+            c = line.circuit
+            for pin, role, _ in c.ports():
+                if not c.physical:
+                    continue
+                check_abort(cancel)
+                key = (id(board), pin, c.reference, c.return_id(pin, role))
+                if key not in self.contacts:
+                    pad = return_pad(board, c, pin, role)
+                    if pad is None:
+                        raise DesignError(
+                            f"{board.by_id[pin].name} 未找到 {c.reference} 回流焊盘，请另选回流网络或使用理想地"
+                        )
+                    _retain(self.contacts, key, pad, 128)
+                negative[pin, role] = self.contacts[key]
+        model = self._return(project, negative.values(), return_spots, stamp, cancel) if negative else None
+        indexes = defaultdict(int)
+        for line in lines:
+            for pin, role, item in line.circuit.ports():
+                end = negative.get((pin, role))
+                ret = model.terminals[end.ident] if end else 0
+                lookup = line.graph.sources if role == "source" else line.graph.loads
+                line.ports.append(
+                    Port(board.by_id[pin], end, item, line.node(lookup[pin]), ret, indexes[role])
+                )
+                indexes[role] += 1
+        return model
+
+    def solve(self, project, circuits, spots, cancel=None, *, cancel_copper=None):
+        """Solve all drives in a shared return group in a single ngspice time step."""
+        spots = tuple(spots)
+        circuits = tuple(circuits)
+        stamp = (id(project.board), project.signature(project.index))
+        names = tuple(c.net for c in circuits)
+        key = (stamp, circuits, _sites(spots))
+        if cancel_copper is None:
+            cancel_copper = cancel
         try:
             check_abort(cancel)
-            entry = self.cache.get(circuit.net)
-            if entry and entry[0] == key:
-                self.cache.move_to_end(circuit.net)
-                if entry[2] == circuit:
-                    return entry[3]
-                graph = entry[1]
-            else:
-                board = project.board
-                graph = build_network(
-                    project,
-                    board.by_id[circuit.source],
-                    [board.by_id[k] for k in pins],
-                    spots,
-                    circuit.reference,
-                    cancel=cancel,
-                )
-                check_abort(cancel)
-                self.cache[circuit.net] = (key, graph, None, None)
-                while len(self.cache) > 8:
-                    self.cache.popitem(last=False)
-            result = _measure(project, circuit, graph, spots, cancel)
+            if (cached := self.cache.get(names)) and cached[0] == key:
+                self.cache.move_to_end(names)
+                return cached[1]
+            for c in circuits:
+                if c.physical and not c.reference:
+                    raise DesignError(f"请为 {c.net} 选择回流网络和焊盘，或切换到理想地")
+            lines = [
+                self._line(project, c, i, [s for s in spots if s.obj.net == c.net], stamp, cancel_copper)
+                for i, c in enumerate(circuits)
+            ]
+            returns = [s for s in spots if s.obj.net not in names]
+            model = self._connect(project, lines, returns, stamp, cancel_copper)
             check_abort(cancel)
-            self.cache[circuit.net] = (key, graph, circuit, result)
+            result = _measure(project, lines, model, spots, cancel)
+            check_abort(cancel)
+            _retain(self.cache, names, (key, result), 8)
             return result
         except _ERRORS as exc:
             check_abort(cancel)

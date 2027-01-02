@@ -66,7 +66,9 @@ def read_raw(file):
             size = int(header["No. Points"])
         except (KeyError, ValueError) as ex:
             raise DesignError("原始结果采样数无效") from ex
-        if not 1 <= count <= 160 or not 1 <= size <= 2000000 or header["Flags"] not in ("real", "complex"):
+        # A 64-port fixture can record V+, V- and I per port plus 8 local
+        # voltage/current pairs. The total RAW byte budget still applies.
+        if not 1 <= count <= 224 or not 1 <= size <= 2000000 or header["Flags"] not in ("real", "complex"):
             raise DesignError("仿真数据规模或类型无效")
         variables = []
         for i in range(count):

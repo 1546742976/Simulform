@@ -325,27 +325,56 @@ class Session:
         self.pins = None
         self.pad_solver = None
 
-    def _driven(self, project, spots, selected, cancel):
+    def _driven(self, project, spots, selected, cancel, cancel_copper):
         """A physically connected user stimulus takes priority over inferred demos."""
         if selected not in ("auto", "pads"):
             return {}
         from .pad_setup import circuits
 
         setup = circuits(project)
+        # Physical nets connected to the same return share a single FEM plane
+        # and time basis. An ideal reference never couples unrelated nets.
+        jobs = defaultdict(list)
+        routes = {}
+        conflicts = {}
+        inactive_returns = {}
+        for circuit in setup.values():
+            if not circuit.sources:
+                if circuit.physical and circuit.reference:
+                    inactive_returns.setdefault(circuit.reference, circuit.net)
+                continue
+            shared = circuit.physical and circuit.reference
+            key = ("return", circuit.reference) if shared else ("signal", circuit.net)
+            jobs[key].append(circuit)
+            routes[circuit.net] = key
+            if shared:
+                routes.setdefault(circuit.reference, key)
+        # Do not split a net into two unrelated positive and negative
+        # conductors with inconsistent voltages in independent SPICE decks.
+        for kind, reference in jobs:
+            if kind == "return" and reference in setup and setup[reference].sources:
+                reason = f"{reference} 同时用作信号和实际回流，请改用独立回流网络或移除该网上的源"
+                conflicts[kind, reference] = conflicts[routes[reference]] = reason
         groups = defaultdict(list)
-        for spot in spots:
-            groups[spot.obj.net].append(spot)
         results = {}
-        for net, points in groups.items():
-            if net in setup:
-                if self.pad_solver is None:
-                    from .pad_transient import PadSolver
+        for spot in spots:
+            net = spot.obj.net
+            if net in routes and (net not in setup or setup[net].sources):
+                groups[routes[net]].append(spot)
+            elif net in setup or net in inactive_returns or selected == "pads":
+                drive = net if net in setup else inactive_returns.get(net, net)
+                results[spot.number] = Reading("焊盘激励", reason=f"请在 {drive} 上添加信号源")
+        if groups and self.pad_solver is None:
+            from .pad_transient import PadSolver
 
-                    self.pad_solver = PadSolver()
-                results.update(self.pad_solver.solve(project, setup[net], points, cancel))
-            elif selected == "pads":
-                for spot in points:
-                    results[spot.number] = Reading("焊盘激励", reason=f"请在 {net} 上添加信号源")
+            self.pad_solver = PadSolver()
+        for key, points in groups.items():
+            if key in conflicts:
+                results.update({s.number: Reading("焊盘激励", reason=conflicts[key]) for s in points})
+                continue
+            results.update(
+                self.pad_solver.solve(project, jobs[key], points, cancel, cancel_copper=cancel_copper)
+            )
         return results
 
     def _capture(self, project, source, cancel):
@@ -372,9 +401,10 @@ class Session:
         settings=Settings(),
         routes=None,
         cancel=None,
+        cancel_copper=None,
     ):
         spots = tuple(spots)
-        readings = self._driven(project, spots, selected, cancel)
+        readings = self._driven(project, spots, selected, cancel, cancel_copper)
         if len(readings) == len(spots):
             return readings
         sources = list(named_sources(project, live))
