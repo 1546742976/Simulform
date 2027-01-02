@@ -1,0 +1,384 @@
+{
+  "schema": 1,
+  "design": null,
+  "board": "demo",
+  "fingerprint": "simulform:demo:1",
+  "selected": 1,
+  "cases": [
+    {
+      "name": "空载",
+      "source": {
+        "positive": [
+          "J1.1"
+        ],
+        "negative": [
+          "J1.2"
+        ],
+        "volts": 5.0
+      },
+      "loads": [
+        {
+          "name": "J2 · 主路",
+          "positive": [
+            "J2.1"
+          ],
+          "negative": [
+            "J2.2"
+          ],
+          "amps": 0.0,
+          "distribution": "bonded"
+        },
+        {
+          "name": "J3 · 支路",
+          "positive": [
+            "J3.1"
+          ],
+          "negative": [
+            "J3.2"
+          ],
+          "amps": 0.0,
+          "distribution": "bonded"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": false,
+        "mesh_mm": 0.55,
+        "temperature_c": 20.0,
+        "copper_um": [],
+        "gaps_mm": [],
+        "board_mm": null,
+        "plating_um": 20.0,
+        "rho20": 1.724e-08,
+        "tcr": 0.00393,
+        "thermal": true,
+        "thermal_mm": 1.0,
+        "h_top": 12.0,
+        "h_bottom": 8.0,
+        "k_board": 0.3,
+        "k_copper": 390.0,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [
+        {
+          "ref": "U1",
+          "watts": 0.0
+        }
+      ],
+      "probes": [
+        "J2.1",
+        "J3.1",
+        "J3.2"
+      ]
+    },
+    {
+      "name": "额定",
+      "source": {
+        "positive": [
+          "J1.1"
+        ],
+        "negative": [
+          "J1.2"
+        ],
+        "volts": 5.0
+      },
+      "loads": [
+        {
+          "name": "J2 · 主路",
+          "positive": [
+            "J2.1"
+          ],
+          "negative": [
+            "J2.2"
+          ],
+          "amps": 0.6,
+          "distribution": "bonded"
+        },
+        {
+          "name": "J3 · 支路",
+          "positive": [
+            "J3.1"
+          ],
+          "negative": [
+            "J3.2"
+          ],
+          "amps": 0.4,
+          "distribution": "bonded"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": false,
+        "mesh_mm": 0.55,
+        "temperature_c": 20.0,
+        "copper_um": [],
+        "gaps_mm": [],
+        "board_mm": null,
+        "plating_um": 20.0,
+        "rho20": 1.724e-08,
+        "tcr": 0.00393,
+        "thermal": true,
+        "thermal_mm": 1.0,
+        "h_top": 12.0,
+        "h_bottom": 8.0,
+        "k_board": 0.3,
+        "k_copper": 390.0,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [
+        {
+          "ref": "U1",
+          "watts": 0.15
+        }
+      ],
+      "probes": [
+        "J2.1",
+        "J3.1",
+        "J3.2"
+      ]
+    },
+    {
+      "name": "满载",
+      "source": {
+        "positive": [
+          "J1.1"
+        ],
+        "negative": [
+          "J1.2"
+        ],
+        "volts": 5.0
+      },
+      "loads": [
+        {
+          "name": "J2 · 主路",
+          "positive": [
+            "J2.1"
+          ],
+          "negative": [
+            "J2.2"
+          ],
+          "amps": 1.2,
+          "distribution": "bonded"
+        },
+        {
+          "name": "J3 · 支路",
+          "positive": [
+            "J3.1"
+          ],
+          "negative": [
+            "J3.2"
+          ],
+          "amps": 0.8,
+          "distribution": "bonded"
+        }
+      ],
+      "links": [],
+      "settings": {
+        "precise": false,
+        "mesh_mm": 0.55,
+        "temperature_c": 20.0,
+        "copper_um": [],
+        "gaps_mm": [],
+        "board_mm": null,
+        "plating_um": 20.0,
+        "rho20": 1.724e-08,
+        "tcr": 0.00393,
+        "thermal": true,
+        "thermal_mm": 1.0,
+        "h_top": 12.0,
+        "h_bottom": 8.0,
+        "k_board": 0.3,
+        "k_copper": 390.0,
+        "airflow": "自然对流",
+        "max_iterations": 20,
+        "tolerance_c": 0.02
+      },
+      "heat": [
+        {
+          "ref": "U1",
+          "watts": 0.3
+        }
+      ],
+      "probes": [
+        "J2.1",
+        "J3.1",
+        "J3.2"
+      ]
+    }
+  ],
+  "analysis": {
+    "pad_signals": {
+      "version": 2,
+      "nets": [
+        {
+          "net": "+5V",
+          "reference": "GND",
+          "physical": true,
+          "sources": [
+            {
+              "pad": "J1.1",
+              "drive": {
+                "shape": "square",
+                "frequency_hz": 100000.0,
+                "amplitude": 0.65,
+                "offset": 4.55,
+                "duty_pct": 38,
+                "phase_deg": 0.0,
+                "edge_s": 2e-07,
+                "resistance_ohm": 0.42,
+                "points": [
+                  [
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    50.0,
+                    1.0
+                  ],
+                  [
+                    100.0,
+                    0.0
+                  ]
+                ],
+                "kind": "voltage"
+              },
+              "return_pad": ""
+            },
+            {
+              "pad": "J2.1",
+              "drive": {
+                "shape": "sine",
+                "frequency_hz": 50000.0,
+                "amplitude": 0.38,
+                "offset": 4.9,
+                "duty_pct": 50.0,
+                "phase_deg": 35,
+                "edge_s": 1e-08,
+                "resistance_ohm": 0.35,
+                "points": [
+                  [
+                    0.0,
+                    0.0
+                  ],
+                  [
+                    50.0,
+                    1.0
+                  ],
+                  [
+                    100.0,
+                    0.0
+                  ]
+                ],
+                "kind": "voltage"
+              },
+              "return_pad": ""
+            }
+          ],
+          "loads": [
+            {
+              "pad": "J3.1",
+              "load": {
+                "kind": "rc",
+                "resistance_ohm": 10,
+                "capacitance_f": 4.7e-07,
+                "inductance_h": 1e-05,
+                "current_a": 0.001
+              },
+              "return_pad": ""
+            },
+            {
+              "pad": "C1.1",
+              "load": {
+                "kind": "resistor",
+                "resistance_ohm": 20,
+                "capacitance_f": 1e-10,
+                "inductance_h": 1e-05,
+                "current_a": 0.001
+              },
+              "return_pad": ""
+            }
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "number": 1,
+          "kind": "Pad",
+          "key": "J1.1",
+          "net": "+5V",
+          "layer": 0,
+          "xy": [
+            6.0,
+            24.0
+          ],
+          "hidden": false,
+          "channel": null
+        },
+        {
+          "number": 2,
+          "kind": "Pad",
+          "key": "J2.1",
+          "net": "+5V",
+          "layer": 0,
+          "xy": [
+            62.0,
+            32.0
+          ],
+          "hidden": false,
+          "channel": null
+        },
+        {
+          "number": 3,
+          "kind": "Pad",
+          "key": "J3.1",
+          "net": "+5V",
+          "layer": 0,
+          "xy": [
+            62.0,
+            14.0
+          ],
+          "hidden": false,
+          "channel": null
+        },
+        {
+          "number": 4,
+          "kind": "Pad",
+          "key": "C1.1",
+          "net": "+5V",
+          "layer": 0,
+          "xy": [
+            12.0,
+            24.0
+          ],
+          "hidden": false,
+          "channel": null
+        },
+        {
+          "number": 5,
+          "kind": "Pad",
+          "key": "J2.2",
+          "net": "GND",
+          "layer": 0,
+          "xy": [
+            62.0,
+            27.0
+          ],
+          "hidden": false,
+          "channel": null
+        }
+      ],
+      "separate": false,
+      "paired": true,
+      "paired_override": false,
+      "active": 2,
+      "editing": [
+        "J2.1",
+        "source"
+      ]
+    }
+  }
+}

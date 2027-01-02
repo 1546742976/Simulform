@@ -31,6 +31,9 @@ class Overlay:
         )
         self.channel_times = {name: c.time for name, (_, c) in traces.items()}
         self.channel_colors = {name: tint(number) for name, (number, _) in traces.items()}
+        self.return_volts = {
+            name for name, (_, c) in traces.items() if c.name in ("回流压降", "负载回流压降")
+        }
         self.data = {name: (c.values, c.unit) for name, (_, c) in traces.items()}
 
     def channels(self):
@@ -84,6 +87,14 @@ class LinkedPlot(Scope):
                     if not groups[original]:
                         del groups[original]
                     groups[k].append(k)
+            # Millivolt ground bounce disappears on a multi-volt supply axis.
+            # Keep all return contacts on one scale for a meaningful comparison.
+            if self.capture and (volts := groups.get("V")):
+                returns = self.capture.return_volts
+                local = [k for k in volts if k in returns]
+                if local and len(local) < len(volts):
+                    groups["V"] = [k for k in volts if k not in returns]
+                    groups["return"] = local
         return groups
 
     def fit_tracks(self):
@@ -122,6 +133,7 @@ class PointTable(QTableWidget):
         header.setSectionResizeMode(1, QHeaderView.Stretch)
         self.ids = []
         self.contents = {}
+        self.companions = {}
         self._cursors = None
         self.currentCellChanged.connect(self.select_point)
         self.cellClicked.connect(self.action)
@@ -212,8 +224,9 @@ class PointTable(QTableWidget):
                 self.setCurrentCell(self.ids.index(active), 1)
         self.setVisible(bool(points))
 
-    def refresh(self, readings, curves, busy):
+    def refresh(self, readings, curves, busy, companions=None):
         self.contents = curves
+        self.companions = companions or {}
         for row, n in enumerate(self.ids):
             reading = readings.get(n)
             curve = curves.get(n)
@@ -232,6 +245,11 @@ class PointTable(QTableWidget):
                 text = "计算中"
             item = self.item(row, 2)
             self._channel_icon(item)
+            other = self.companions.get(n)
+            self.setRowHeight(row, max(43, 2 * self.fontMetrics().lineSpacing() + 7) if other else 29)
+            if other:
+                text += "\n" + other.name
+                detail += "\n" + other.name + " · " + other.detail
             item.setText(text)
             item.setToolTip(
                 "\n".join(
@@ -251,18 +269,24 @@ class PointTable(QTableWidget):
         self._cursors = tuple(cursors)
         metrics = self.fontMetrics()
         for row, n in enumerate(self.ids):
-            curve = self.contents.get(n)
-            a, b = (curve.at(x) for x in cursors) if curve else (None, None)
-            delta = b - a if a is not None and b is not None else None
-            for col, value in enumerate((a, b, delta), 3):
-                cell = self.item(row, col)
-                text = "—"
+            readings = []
+            for curve in (self.contents.get(n), self.companions.get(n)):
                 if curve:
-                    # Table padding, Qt's text margins and a possible focus border.
-                    room = self.columnWidth(col) - 16
+                    a, b = (curve.at(x) for x in cursors)
+                    delta = b - a if a is not None and b is not None else None
+                    readings.append(((a, b, delta), curve.unit))
+            for offset in range(3):
+                col = offset + 3
+                room = self.columnWidth(col) - 16
+                labels, details = [], []
+                for values, unit in readings:
+                    value = values[offset]
                     for digits in range(7, 2, -1):
-                        text = engineering(value, curve.unit, digits)
+                        text = engineering(value, unit, digits)
                         if metrics.horizontalAdvance(text) <= room:
                             break
-                cell.setText(text)
-                cell.setToolTip(engineering(value, curve.unit, 9) if curve else "当前没有可用波形")
+                    labels.append(text)
+                    details.append(engineering(value, unit, 9))
+                cell = self.item(row, col)
+                cell.setText("\n".join(labels) or "—")
+                cell.setToolTip("\n".join(details) or "当前没有可用波形")

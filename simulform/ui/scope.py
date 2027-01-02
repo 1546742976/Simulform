@@ -369,12 +369,15 @@ class Scope(ProbeSurface):
                 text = engineering(self.position(t), cap.x_unit, 5)
                 p.setPen(QColor("#acc2d2"))
                 p.drawText(QRectF(px - 45, box.bottom() + 9, 90, 22), Qt.AlignCenter, text)
-        for n, names in enumerate(groups.values()):
+        for n, (group, names) in enumerate(groups.items()):
             unit = self.curves[names[0]][1]
             region = QRectF(box.left(), box.top() + n * dy, box.width(), dy - 22)
-            if self.separate or (self.channel_times and names[0].startswith("Δ")):
+            is_return = not self.separate and group == "return"
+            if self.separate or is_return or (self.channel_times and names[0].startswith("Δ")):
                 p.setPen(QColor(self.channel_colors[names[0]]))
                 caption = names[0] if names[0].startswith("Δ") else names[0].split()[0]
+                if is_return:
+                    caption = "回流"
                 p.drawText(QRectF(4, region.top() - 19, 70, 18), Qt.AlignLeft, caption)
             all_values = [self.curves[k][0][bands[k]] for k in names if bands[k].stop - bands[k].start >= 2]
             for k in names:

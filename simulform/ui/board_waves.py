@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from functools import partial
+from threading import Event
 
 from PySide6.QtCore import QPointF, QSignalBlocker, Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import (
@@ -50,12 +51,14 @@ class ProbeJob(QThread):
         self.number = dock.generation
         self.points = tuple(dock.points.values())
         self.session = dock.session
+        self.superseded = Event()
         self.options = dict(
             live=dock.live,
             selected=dock.source.currentData(),
             settings=dock.settings,
             routes=dict(dock.paths),
-            cancel=self.isInterruptionRequested,
+            cancel=lambda: self.superseded.is_set() or self.isInterruptionRequested(),
+            cancel_copper=self.isInterruptionRequested,
         )
         self.results = {}
 
@@ -134,7 +137,10 @@ class BoardWaves(QFrame):
         self.settings = Settings()
         self.live = None
         self.preview = False
+        self.paired = False
+        self._paired_override = False
         self.pair = None
+        self.difference_unit = None
         self.delta = None
         self.stamp = None
         self.auto_open = True
@@ -172,6 +178,13 @@ class BoardWaves(QFrame):
         )
         self.source.currentIndexChanged.connect(self.change_source)
         head.addWidget(self.source, 1)
+        self.vi_button = btn(
+            "U/I", fn=self.toggle_paired, style="mini", tip="同时显示各测点的电压和电流，颜色对应板上编号"
+        )
+        self.vi_button.setCheckable(True)
+        self.vi_button.setAccessibleName("同时显示电压和电流")
+        self.vi_button.hide()
+        head.addWidget(self.vi_button)
         self.tracks = btn("分轨", "layers", self.toggle_tracks, "mini", "叠加或分轨显示各测点")
         self.tracks.setCheckable(True)
         head.addWidget(self.tracks)
@@ -271,6 +284,8 @@ class BoardWaves(QFrame):
 
     def install(self):
         self.cancel()
+        self.paired = False
+        self._paired_override = False
         self.auto_open = True
         self.live = None
         self.stamp = None
@@ -330,10 +345,12 @@ class BoardWaves(QFrame):
         if keep_ports and self.source.currentData() in ("auto", "pads"):
             # A new DC result changes the board overlays, not the choice of
             # voltage/current at each independently driven terminal.
+            driven = set(self.owner.ports.groups)
+            driven.update(c.reference for c in self.owner.ports.groups.values() if c.physical)
             self.channels = {
                 n: name
                 for n, name in self.channels.items()
-                if n in self.points and self.points[n].obj.net in self.owner.ports.groups
+                if n in self.points and self.points[n].obj.net in driven
             }
         else:
             self.channels.clear()
@@ -346,36 +363,50 @@ class BoardWaves(QFrame):
         self.session = Session()
         self.change_source(keep_ports=True)
 
-    def ports_edited(self, net, *, structural=False):
+    def ports_edited(self, net, *, structural=False, remap=False):
         """Coalesce slider/text changes without rebuilding the board or losing the cursors."""
         previous = self.source.currentData()
+        groups = self.owner.ports.groups
+        if structural and not self._paired_override and any(len(c.sources) > 1 for c in groups.values()):
+            self.paired = True
+        if not groups:
+            self.paired = self._paired_override = False
         if structural or previous not in ("auto", "pads"):
             self.fill_sources("pads" if previous == "pads" else "auto")
         if self.source.currentData() != previous:
             self.change_source()
             return
+        affected = {net}
+        for c in groups.values():
+            if c.physical:
+                affected.update((c.net, c.reference))
         for n, spot in self.points.items():
-            if spot.obj.net == net:
+            if spot.obj.net in affected:
                 self.manual.pop(n, None)
         self.pending_edit = bool(self.points)
         if structural:
             self.draw()
             self.owner.quick.reload()
-        self.schedule()
+        self.schedule(keep_copper=not (structural or remap))
 
-    def cancel(self):
+    def cancel(self, *, keep_copper=False):
         self.timer.stop()
         self.queued = False
         self.generation += 1
         if self.job:
-            self.job.requestInterruption()
+            if keep_copper:
+                # Frequency and amplitude edits supersede the SPICE run, but
+                # can use a large plane already being meshed in this worker.
+                self.job.superseded.set()
+            else:
+                self.job.requestInterruption()
 
     def shutdown(self):
         self.cancel()
         return not self.job or self.job.wait(4000)
 
-    def schedule(self):
-        self.cancel()
+    def schedule(self, *, keep_copper=False):
+        self.cancel(keep_copper=keep_copper)
         if self.points and not self.isHidden():
             self.queued = True
             self.timer.start(105 if self.pending_edit else 62)
@@ -507,6 +538,29 @@ class BoardWaves(QFrame):
         self.scope.fit_tracks()
         self.scope.update()
 
+    def toggle_paired(self):
+        self.paired = not self.paired
+        self._paired_override = True
+        self.draw()
+        self.owner.quick.reload()
+
+    def complement(self, n, curve):
+        """Pair the selected channel with the actual voltage/current at that same probe."""
+        rd = self.readings.get(n)
+        if not self.paired or not rd or not rd.capture or n in self.manual:
+            return None
+        if rd.capture.info.get("model") != "pad_signals":
+            return None
+        if curve.unit == "V":
+            if curve.name in ("负载端电压", "负载回流压降"):
+                return rd.selected("负载电流")
+            return next((c for c in rd.curves if c.unit == "A" and c.name != "设定电流"), None)
+        if curve.unit == "A":
+            if curve.name == "负载电流" and (v := rd.selected("负载端电压")):
+                return v
+            return rd.selected("端电压") or rd.selected("回流压降")
+        return None
+
     def curve(self, n):
         if n in self.manual:
             return self.manual[n]
@@ -514,8 +568,15 @@ class BoardWaves(QFrame):
             return reading.selected(self.channels.get(n))
         return None
 
-    def comparable(self, a, b):
-        first, second = self.curve(a), self.curve(b)
+    def comparison_curve(self, n, unit):
+        curve = self.curve(n)
+        if not unit or not curve or curve.unit == unit:
+            return curve
+        other = self.complement(n, curve)
+        return other if other and other.unit == unit else None
+
+    def comparable(self, a, b, unit=None):
+        first, second = self.comparison_curve(a, unit), self.comparison_curve(b, unit)
         return bool(
             a != b
             and first
@@ -539,22 +600,29 @@ class BoardWaves(QFrame):
         if self.pair:
             menu.addAction("关闭差值", self.choose_difference)
             menu.addSeparator()
-        for n in self.points:
-            if self.comparable(current, n):
+        paired = self.paired and bool(self.table.companions)
+        choices = (("V", "电压差"), ("A", "电流差")) if paired else ((None, ""),)
+        for unit, label_text in choices:
+            targets = [n for n in self.points if self.comparable(current, n, unit)]
+            if not targets:
+                continue
+            parent = menu.addMenu(label_text) if unit else menu
+            for n in targets:
                 for a, b in ((current, n), (n, current)):
                     title = f"P{a} − P{b}    {self.points[a].name} − {self.points[b].name}"
-                    action = menu.addAction(
-                        title.replace("&", "&&"), partial(self.choose_difference, (a, b))
+                    action = parent.addAction(
+                        title.replace("&", "&&"), partial(self.choose_difference, (a, b), unit)
                     )
                     action.setCheckable(True)
-                    action.setChecked(self.pair == (a, b))
+                    action.setChecked(self.pair == (a, b) and (unit is None or self.delta.unit == unit))
         if not menu.actions():
             menu.addAction("请选择同次仿真的两个电压或两个电流").setEnabled(False)
         anchor = self.tools if self.compare.isHidden() else self.compare
         menu.popup(anchor.mapToGlobal(anchor.rect().bottomLeft()))
 
-    def choose_difference(self, pair=None):
+    def choose_difference(self, pair=None, unit=None):
         self.pair = pair or None
+        self.difference_unit = unit
         self.draw()
 
     def unbound_preview(self):
@@ -581,19 +649,37 @@ class BoardWaves(QFrame):
         self.markers()
         self.table.populate(self.points, self.active, self.hidden)
         found = {n: c for n in self.points if (c := self.curve(n))}
-        self.table.refresh(self.readings, found, self.queued or bool(self.job))
-        traces = {f"P{n}  {self.points[n].name}": (n, c) for n, c in found.items() if n not in self.hidden}
+        companions = {n: other for n, c in found.items() if (other := self.complement(n, c))}
+        self.vi_button.setVisible(
+            bool(self.owner.ports.groups) and self.source.currentData() in ("auto", "pads")
+        )
+        self.vi_button.setChecked(self.paired)
+        self.table.refresh(self.readings, found, self.queued or bool(self.job), companions)
+        traces = {}
+        for n, c in found.items():
+            if n in self.hidden:
+                continue
+            name = f"P{n}  {self.points[n].name}"
+            if n in companions:
+                for channel in sorted((c, companions[n]), key=lambda item: item.unit != "V"):
+                    traces[f"{name}  ·  {channel.name}"] = n, channel
+            else:
+                traces[name] = n, c
         self.preview = not found and self.live is not None and self.source.currentData() == "live"
         if self.preview:
             traces = self.unbound_preview()
         self.legend.setVisible(self.preview)
         self.delta = None
-        if self.pair and self.comparable(*self.pair):
+        unit = self.difference_unit
+        if self.pair and self.comparable(*self.pair, unit):
             a, b = self.pair
-            self.delta = subtract(f"Δ P{a}−P{b}", found[a], found[b])
+            tag = {"V": "ΔU", "A": "ΔI"}.get(unit, "Δ")
+            self.delta = subtract(
+                f"{tag} P{a}−P{b}", self.comparison_curve(a, unit), self.comparison_curve(b, unit)
+            )
             traces[self.delta.name] = 0, self.delta
         else:
-            self.pair = None
+            self.pair = self.difference_unit = None
         self.compare.setChecked(bool(self.pair))
         focus = next(
             (
@@ -642,8 +728,11 @@ class BoardWaves(QFrame):
         self.title.setText(f"波形 · {len(self.points)}" if has_point else "联动波形")
         self.scope.pending = "点击板上的焊盘或走线，添加测点"
         if self.owner.view.port_mode:
-            role = "信号源" if self.owner.view.port_mode == "source" else "负载"
-            self.scope.pending = f"点击焊盘放置{role}，按 Esc 取消"
+            action = self.owner.view.port_mode
+            role = "信号源" if action == "source" else "负载"
+            self.scope.pending = (
+                "点击回流焊盘，按 Esc 取消" if action == "return" else f"点击焊盘放置{role}，按 Esc 取消"
+            )
             self.message(self.scope.pending)
         elif self.pending_edit and self.points:
             self.message("更新中 · 暂显上次读数" if self.scope.capture else "正在计算焊盘激励…")
@@ -667,7 +756,10 @@ class BoardWaves(QFrame):
             prefix = "独立激励 · " if len(sources) > 1 else ""
             if n in self.manual:
                 prefix += "手动对照 · "
-            self.message(f"{prefix}P{n}   {reading.title}   ·   {curve.detail}")
+            detail = curve.detail
+            if other := self.complement(n, curve):
+                detail += "  ·  " + other.detail
+            self.message(f"{prefix}P{n}   {reading.title}   ·   {detail}")
             self.scope.pending = "点击测点编号显示曲线"
         else:
             reason = reading.reason if reading else "请选择有时域数据的信号来源"
@@ -678,11 +770,17 @@ class BoardWaves(QFrame):
     def fit_rows(self):
         height = self.height()
         # Keep both readings in view on a small laptop even with a vertical split.
-        visible = max(1, min(len(self.points), (height - 240) // 29))
-        self.table.setFixedHeight(24 + 29 * visible + 1)
+        space = max(29, height - 240)
+        used = 0
+        for row in range(self.table.rowCount()):
+            size = self.table.rowHeight(row)
+            if used and used + size > space:
+                break
+            used += size
+        self.table.setFixedHeight(25 + max(29, used))
         self.times.setVisible(bool(self.scope.capture) and height >= 305)
         self.logo.setVisible(self.width() >= 525)
-        self.title.setVisible(self.width() >= 408)
+        self.title.setVisible(self.width() >= (470 if not self.vi_button.isHidden() else 408))
         self.tracks.setText("分轨" if self.width() >= 455 else "")
         self.compare.setVisible(self.width() >= 455 and len(self.points) >= 2)
         self.tools.setText("工具" if self.width() >= 384 else "")
@@ -767,6 +865,10 @@ class BoardWaves(QFrame):
         menu.addSeparator()
         menu.addAction("复位缩放与双游标", self.scope.fit).setEnabled(bool(self.scope.capture))
         menu.addAction("测点通道…", self.channel_menu).setEnabled(bool(self.points))
+        if self.owner.ports.groups:
+            paired = menu.addAction("同时显示电压和电流", self.toggle_paired)
+            paired.setCheckable(True)
+            paired.setChecked(self.paired)
         menu.addAction("测点差值…", self.difference_menu).setEnabled(len(self.points) >= 2)
         menu.addAction("测点参数与信号来源…", self.details).setEnabled(bool(self.points))
         menu.addSeparator()
@@ -839,7 +941,9 @@ class BoardWaves(QFrame):
                 connections = info["connections"]
                 lines.extend(connections[:5])
                 if len(connections) > 5:
-                    lines.append(f"另有 {len(connections) - 5} 个负载，可在焊盘信号源与负载菜单中查看。")
+                    lines.append("更多端口请展开下方详细信息。")
+                if curve and (other := self.complement(n, curve)):
+                    lines.append(other.name + " · " + other.detail)
             if power := info.get("power_probe"):
                 lines.append(
                     "每个负载的去耦电容 "
@@ -863,6 +967,9 @@ class BoardWaves(QFrame):
         dialog.setTextFormat(Qt.PlainText)
         dialog.setWindowTitle("测点参数与信号来源")
         dialog.setText("\n".join(lines)[:1300])
+        if reading and reading.capture and reading.capture.info.get("model") == "pad_signals":
+            info = reading.capture.info
+            dialog.setDetailedText("\n".join(info["connections"] + info["notes"] + info["warnings"]))
         dialog.setInformativeText("板图参数与当前工况\n" + probe.text)
         dialog.exec()
         dialog.deleteLater()

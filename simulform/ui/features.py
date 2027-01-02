@@ -327,6 +327,15 @@ def _pad_controls(add, w):
     group = "焊盘激励"
     blocked = BUSY if w.reader else ""
     add(
+        "多源回流示例",
+        "示例",
+        partial(w.open_example, "SF-01-multiple-sources.sform"),
+        "scope",
+        "在同一网络对比两路独立激励、两个负载和真实 PCB 地平面的回流。",
+        ("同网多源", "多信号源", "并联驱动", "多负载示例", "回流压降示例", "观察倒灌", "双源双载"),
+        blocked=BUSY if w.reader or w.job else "",
+    )
+    add(
         "焊盘激励示例",
         "示例",
         partial(w.open_example, "SF-01-pad-signals.sform"),
@@ -370,6 +379,20 @@ def _pad_controls(add, w):
         ("source", "edge_s", "信号源边沿时间", ("波形上升时间", "下降时间", "回扫时间", "edge")),
         ("source", "resistance_ohm", "信号源内阻", ("输出阻抗", "并联内阻", "串联内阻")),
         ("source", "reference", "信号源回流网络", ("信号源参考地", "回流网络", "独立理想地")),
+        (
+            "source",
+            "physical",
+            "回流模式",
+            ("PCB 实际回流", "板上回流", "真实回流路径", "理想地", "地线阻抗"),
+        ),
+        (
+            "source",
+            "return_pin",
+            "选择回流焊盘",
+            ("自动回流", "回流引脚", "负载负端", "信号源负端", "地脚", "接地焊盘"),
+        ),
+        ("source", "pick_return", "板上点选回流焊盘", ("手动回流", "板选回流", "指定回流焊盘")),
+        ("source", "port", "切换同网信号源和负载", ("多源参数", "并联信号源", "切换端口", "同网负载")),
         ("load", "kind", "焊盘负载类型", ("调整负载", "RC 并联", "RL 串联", "编辑负载")),
         ("load", "resistance_ohm", "焊盘负载电阻", ("终端电阻", "电阻负载", "纯电阻")),
         ("load", "capacitance_f", "焊盘负载电容", ("容性负载", "电容负载")),
@@ -385,6 +408,15 @@ def _pad_controls(add, w):
             aliases,
             blocked=blocked,
         )
+    add(
+        "测量回流焊盘",
+        group,
+        ports.measure_return,
+        "scope",
+        "将当前端口的回流焊盘加入波形对比，同时查看回流压降和电流。",
+        ("回流测点", "测量回流电压", "回流电流波形", "查看地弹", "地电位", "负端波形"),
+        blocked=blocked or ("" if any(c.sources for c in ports.groups.values()) else "请先添加信号源"),
+    )
     for pad, role, item in ports.ports():
         name = "信号源" if role == "source" else "负载"
         add(
@@ -499,9 +531,17 @@ def _wave_controls(add, w):
         "测点差值",
         panel.difference_menu,
         "compare",
-        "选择同一次仿真的两个测点，比较电压或电流差值。",
-        ("P2-P1", "两点压差", "波形相减", "两点电流差", "测点电压差"),
+        "比较同一次仿真的两个测点。U/I 同屏时可直接选电压差或电流差。",
+        ("P2-P1", "两点压差", "波形相减", "两点电流差", "测点电压差", "电流差", "电压差", "ΔI", "ΔU"),
         blocked="" if len(panel.points) >= 2 else "请先在板图上选择至少两个波形测点。",
+    )
+    command(
+        "同时显示电压和电流",
+        panel.toggle_paired,
+        "scope",
+        "为每个有支路电流的测点同时显示电压和电流，再次执行恢复单通道。",
+        ("U/I", "电压电流同屏", "同步电流波形", "双通道波形", "回流电流", "UI 双轨"),
+        blocked="" if w.ports.groups else "请先在焊盘上添加信号源。",
     )
     command(
         "同屏阶跃参数",

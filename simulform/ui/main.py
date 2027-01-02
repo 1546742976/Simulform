@@ -216,6 +216,7 @@ class Window(QMainWindow):
         pm.addSeparator()
         pm.addAction("打开双路供电演示板", lambda: self.sample("demo"))
         pm.addAction("打开双线压降基准板", lambda: self.sample("reference"))
+        pm.addAction("打开多源回流示例", lambda: self.open_example("SF-01-multiple-sources.sform"))
         pm.addAction("打开焊盘激励示例", lambda: self.open_example("SF-01-pad-signals.sform"))
         examples = pm.addMenu("信号与天线示例")
         for title, path in SAMPLES.items():
@@ -1130,11 +1131,9 @@ def launch(file=None, smoke=None):
         def done(ok):
             panel = window.waves
             if file and window.ports.groups and panel.points:
-                driven = {
-                    n
-                    for n, spot in panel.points.items()
-                    if (group := window.ports.groups.get(spot.obj.net)) and group.drive
-                }
+                nets = {c.net for c in window.ports.groups.values() if c.sources}
+                nets.update(c.reference for c in window.ports.groups.values() if c.sources and c.physical)
+                driven = {n for n, spot in panel.points.items() if spot.obj.net in nets}
 
                 def pads_ready():
                     save_screen(
@@ -1144,6 +1143,11 @@ def launch(file=None, smoke=None):
                             and r.curves
                             and r.capture
                             and r.capture.info.get("model") == "pad_signals"
+                            and (
+                                not panel.paired
+                                or not any(c.unit == "A" for c in r.curves)
+                                or n in panel.table.companions
+                            )
                             for n in driven
                         )
                     )
