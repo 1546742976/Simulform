@@ -359,14 +359,19 @@ class Canvas(QWidget):
             and self._wave_target(point, layer, pad)
         ):
             self.clear_probe(forget=True)
-            self.selected = pad
-            self.highlight = pad.net
-            self.picked.emit(pad)
+            if role != "return":
+                self.selected = pad
+                self.highlight = pad.net
+                self.picked.emit(pad)
             self.portRequested.emit(pad, layer, role, event.globalPosition().toPoint())
             self.update()
             return True
         if role != "menu":
-            self.info.emit("请点击有网络的焊盘，按 Esc 取消放置")
+            self.info.emit(
+                "请点击回流网络上的焊盘，按 Esc 取消"
+                if role == "return"
+                else "请点击有网络的焊盘，按 Esc 取消放置"
+            )
             return True
         return False
 

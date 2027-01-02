@@ -11,7 +11,15 @@ from functools import partial
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QPlainTextEdit, QSizePolicy, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QCompleter,
+    QLineEdit,
+    QPlainTextEdit,
+    QSizePolicy,
+    QWidget,
+)
 
 from ..board import DesignError
 from ..signals.pad_stimulus import DRIVE_KINDS, LOAD_KINDS, MAX_POINTS, SHAPES, Drive, Load
@@ -41,6 +49,30 @@ class _Choice(QComboBox):
     def wheelEvent(self, event):
         # Scrolling to reach another row must never change the type of source.
         event.ignore()
+
+
+class _ReturnPin(_Choice):
+    """An editable filter that commits only existing electrical contacts."""
+
+    def __init__(self):
+        super().__init__()
+        self.setEditable(True)
+        self.setInsertPolicy(QComboBox.NoInsert)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self.setMinimumWidth(68)
+        self.lineEdit().setPlaceholderText("输入引脚名")
+        self.completer().setFilterMode(Qt.MatchContains)
+        self.completer().setCaseSensitivity(Qt.CaseInsensitive)
+        self.completer().setCompletionMode(QCompleter.PopupCompletion)
+        self.lineEdit().editingFinished.connect(self._finish)
+
+    def _finish(self):
+        # Never leave an unknown name displayed next to results for the old pin.
+        text = self.currentText().strip()
+        index = self.findText(text, Qt.MatchFixedString)
+        if index >= 0:
+            self.setCurrentIndex(index)
+        self.setEditText(self.itemText(self.currentIndex()))
 
 
 class _Value(QLineEdit):
@@ -452,6 +484,11 @@ class PadEditor(QWidget):
     """An immediate editor. Invalid drafts never replace the last accepted item."""
 
     changed = Signal(object, str)
+    portRequested = Signal(str, str)
+    physicalChanged = Signal(bool)
+    returnChanged = Signal(str)
+    pickReturnRequested = Signal()
+    measureReturnRequested = Signal()
     closeRequested = Signal()
     removeRequested = Signal()
 
@@ -473,6 +510,9 @@ class PadEditor(QWidget):
         self.labels = {}
         self.errors = {}
         self.steppers = {}
+        self._routing = False
+        self._physical = False
+        self._pins = None
 
         root = layout(self, spacing=0)
         header = pane("bar")
@@ -483,12 +523,28 @@ class PadEditor(QWidget):
         h.addWidget(glyph("pins", "teal"))
         h.addWidget(self.title)
         h.addWidget(self.address, 1)
+        port = _Choice()
+        port.setAccessibleName("切换同网信号源与负载")
+        port.setToolTip("切换当前网络的信号源或负载，分别调整参数")
+        port.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        port.currentIndexChanged.connect(self._switch_port)
+        h.addWidget(port, 1)
+        self.fields["port"] = self.rows["port"] = port
+        port.hide()
         h.addWidget(self.close_button)
         root.addWidget(header)
         self.preview = _Preview()
         self.preview.pointsEdited.connect(lambda points: self._changed("points", curve=points))
         peek = layout(margin=(12, 10, 12, 0))
         peek.addWidget(self.preview)
+        self.parallel_warning = label("", "state", True)
+        self.parallel_warning.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.parallel_warning.setToolTip(
+            "各源电压不同时，电流可能流入另一信号源。可在通道里查看带正负号的源电流。"
+        )
+        self._show_parallel_warning()
+        self.parallel_warning.hide()
+        peek.addWidget(self.parallel_warning)
         root.addLayout(peek)
 
         self.scroll, body = scroll_pane()
@@ -509,9 +565,9 @@ class PadEditor(QWidget):
             ("capacitance_f", "电容"),
             ("inductance_h", "电感"),
             ("current_a", "吸收电流"),
-            ("reference", "回流网络"),
         ):
             self._add_field(body, key, title)
+        self._add_return_fields(body)
         self.notes = label("", "sub", True)
         self.notes.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         body.addWidget(self.notes)
@@ -521,15 +577,24 @@ class PadEditor(QWidget):
         self.response_title = ElidedLabel("heading")
         readings.addWidget(self.response_title)
         self.readouts = {}
+        self.readout_labels = {}
         for key, title in (
             ("low_v", "最低电压"),
             ("high_v", "最高电压"),
             ("peak_a", "峰值电流"),
             ("mean_w", "平均功率"),
+            ("low_return_v", "回流最低电位"),
+            ("high_return_v", "回流最高电位"),
         ):
             value = label("—")
-            row(readings, label(title, "sub"), None, value)
+            caption = label(title, "sub")
+            if "return" in key:
+                caption.setToolTip("相对同一回流组中首个信号源的回流焊盘")
+            elif key.endswith("_v"):
+                caption.setToolTip("信号焊盘相对本地回流端的电压")
+            row(readings, caption, None, value)
             self.readouts[key] = value
+            self.readout_labels[key] = caption
         self.response_box.hide()
         body.addWidget(self.response_box)
         body.addStretch(1)
@@ -542,15 +607,127 @@ class PadEditor(QWidget):
     def sizeHint(self):
         return QSize(302, 575)
 
+    def _show_parallel_warning(self, metrics=None):
+        stats = metrics or {}
+        minimum = stats.get("reverse_a", stats.get("min_a", 0))
+        if minimum < -max(1e-9, stats.get("peak_a", 0) * 1e-6):
+            text = "检测到倒灌 · 最低源电流 " + engineering(minimum, "A")
+            state(self.parallel_warning, "status", "error")
+        else:
+            text = "多源并联 · 留意反向电流与内阻"
+            state(self.parallel_warning, "status", "warn")
+        self.parallel_warning.setText(text)
+
     def response(self, number=None, metrics=None, hint=""):
+        self._show_parallel_warning(metrics)
         self.response_box.setVisible(bool(metrics or hint))
-        caption = f"P{number}  ·  焊盘响应" if metrics else hint
+        caption = (f"P{number}  ·  焊盘响应" if number else "焊盘响应") if metrics else hint
         self.response_title.setText(caption)
         self.response_title.setToolTip(caption)
         for key, value in self.readouts.items():
+            visible = bool(metrics and key in metrics)
+            value.setVisible(visible)
+            self.readout_labels[key].setVisible(visible)
             unit = key[-1].upper()
-            value.setText(engineering(metrics[key], unit, 6) if metrics else "—")
-            value.setToolTip(engineering(metrics[key], unit, 10) if metrics else "")
+            value.setText(engineering(metrics[key], unit, 6) if visible else "—")
+            value.setToolTip(engineering(metrics[key], unit, 10) if visible else "")
+
+    def _add_return_fields(self, body):
+        def add(key, title, control):
+            block = pane()
+            caption = label(title)
+            caption.setFixedWidth(65)
+            caption.setBuddy(control)
+            control.setAccessibleName(title)
+            self.fields[key] = control
+            self.rows[key] = block
+            line = layout(block, row=True, spacing=4)
+            line.addWidget(caption)
+            line.addWidget(control, 1)
+            body.addWidget(block)
+            block.hide()
+            return line
+
+        mode = _Choice()
+        mode.addItem("板上回流", True)
+        mode.addItem("理想地", False)
+        mode.setToolTip("回流方式和回流网络由同网所有信号源与负载共用。各端口可接不同的回流焊盘。")
+        mode.currentIndexChanged.connect(lambda: self.physicalChanged.emit(mode.currentData()))
+        add("physical", "回流方式", mode)
+        self._add_field(body, "reference", "回流网络")
+        pin = _ReturnPin()
+        pin.currentIndexChanged.connect(
+            lambda i: self.returnChanged.emit(pin.itemData(i)) if i >= 0 else None
+        )
+        line = add("return_pin", "回流焊盘", pin)
+        pick = btn(
+            "点选", "pins", self.pickReturnRequested.emit, "mini", "在 PCB 上点选本端口的回流焊盘", 15
+        )
+        pick.setCheckable(True)
+        line.addWidget(pick)
+        self.fields["pick_return"] = pick
+        self.rows["pick_return"] = self.rows["return_pin"]
+        measure = btn("", "scope", self.measureReturnRequested.emit, "mini", "测量回流电压和电流", 16)
+        measure.setFixedSize(27, 29)
+        line.addWidget(measure)
+        self.fields["measure_return"] = measure
+        self.rows["measure_return"] = self.rows["return_pin"]
+
+    def picking(self, active):
+        button = self.fields["pick_return"]
+        button.setChecked(active)
+        button.setText("取消" if active else "点选")
+
+    def _switch_port(self, index):
+        if index >= 0:
+            self.portRequested.emit(*self.fields["port"].itemData(index))
+
+    def routing(self, ports, physical, candidates, automatic, selected):
+        """Reflect the controller's accepted connections without editing waveform drafts."""
+        self._routing = True
+        self._physical = physical
+        self.fields["reference"].setEnabled(True)
+        self.fields["reference"].setToolTip("同网所有端口共用。切换网络后各端口重新自动匹配回流焊盘。")
+        blank = self.fields["reference"].findData("")
+        if blank >= 0:
+            self.fields["reference"].setItemText(blank, "请选择网络" if physical else _IDEAL_GROUND)
+        combo = self.fields["port"]
+        role = "source" if isinstance(self.item, Drive) else "load"
+        with QSignalBlocker(combo):
+            if list(ports.items()) != [
+                (combo.itemData(i), combo.itemText(i)) for i in range(combo.count())
+            ]:
+                combo.clear()
+                for pair, name in ports.items():
+                    combo.addItem(name, pair)
+            combo.setCurrentIndex(list(ports).index((self.pad.ident, role)))
+        combo.setToolTip(combo.currentText() + "\n切换同一网络的信号源或负载")
+        combo.setVisible(len(ports) > 1)
+        self.title.setVisible(len(ports) <= 1)
+        self.address.setVisible(len(ports) <= 1)
+        self.parallel_warning.setVisible(sum(k == "source" for _, k in ports) > 1)
+        mode = self.fields["physical"]
+        with QSignalBlocker(mode):
+            mode.setCurrentIndex(0 if physical else 1)
+        self.rows["physical"].show()
+        self.rows["return_pin"].setVisible(physical)
+        pin = self.fields["return_pin"]
+        first = "自动 · " + automatic if automatic else "无可用焊盘"
+        with QSignalBlocker(pin):
+            # Switching sources on a large GND net only changes the suggested
+            # contact. Keep the searchable list instead of rebuilding it.
+            if self._pins != candidates:
+                self._choices("return_pin", {"": first, **candidates}, selected)
+                self._pins = candidates
+            else:
+                pin.setItemText(0, first)
+                pin.setCurrentIndex(pin.findData(selected))
+                pin.setEditText(pin.itemText(pin.currentIndex()))
+        pin.setEnabled(bool(candidates))
+        pin.setToolTip("可输入引脚名搜索，选择「自动」恢复自动匹配。\n" + pin.currentText())
+        self.fields["pick_return"].setEnabled(bool(candidates))
+        self.fields["measure_return"].setEnabled(bool(candidates and any(k == "source" for _, k in ports)))
+        self._notes()
 
     def _add_field(self, body, key, title):
         block = pane()
@@ -622,6 +799,7 @@ class PadEditor(QWidget):
             if self.pad is not pad or not isinstance(item, Drive):
                 self._drives.clear()
             self.pad, self.item = pad, item
+            self._routing = False
             self.reference, self._references = reference, choices
             drive = isinstance(item, Drive)
             name = "信号源" if drive else "负载"
@@ -669,6 +847,26 @@ class PadEditor(QWidget):
             )
         return active
 
+    def _notes(self):
+        item = self.item
+        if isinstance(item, Drive):
+            notes = list(item.notes())
+            if item.shape == "dc":
+                notes.insert(0, "直流输出为幅值与偏置之和。")
+            elif item.shape == "sine":
+                notes.insert(0, "正弦波以偏置为中心，幅值取峰值。")
+            elif item.shape == "custom":
+                notes.insert(0, "输出为偏置加上幅值与各点相对幅值的乘积。")
+            else:
+                notes.insert(0, "低电平为偏置，高电平为偏置与幅值之和。")
+        else:
+            notes = [
+                "同网共用回流网络，回流焊盘可分别设置。" if self._physical else "理想地模式不计回流压降。"
+            ]
+        if self._routing and self._physical and not self.fields["return_pin"].isEnabled():
+            notes.insert(0, "请选择有可用焊盘的回流网络。")
+        self.notes.setText(" ".join(notes))
+
     def _refresh(self, *, reset=False, switched=False):
         item = self.item
         drive = isinstance(item, Drive)
@@ -681,24 +879,15 @@ class PadEditor(QWidget):
             labels["resistance_ohm"] = "并联内阻" if current else "串联内阻"
             labels["edge_s"] = "边沿时间" if item.shape == "square" else "回扫时间"
             labels["amplitude"] = "峰值" if item.shape == "sine" else "幅值"
-            notes = list(item.notes())
-            if item.shape == "dc":
-                notes.insert(0, "直流输出为幅值与偏置之和。")
-            elif item.shape == "sine":
-                notes.insert(0, "正弦波以偏置为中心，幅值取峰值。")
-            elif item.shape == "custom":
-                notes.insert(0, "输出为偏置加上幅值与各点相对幅值的乘积。")
-            else:
-                notes.insert(0, "低电平为偏置，高电平为偏置与幅值之和。")
-        else:
-            notes = ["负载共用信号源的回流网络。"]
-        self.notes.setText(" ".join(notes))
-        self.fields["reference"].setToolTip(
-            f"回流网络  {self.reference or _IDEAL_GROUND}" + ("" if drive else "，请在信号源中更改")
-        )
+        self._notes()
+        if not self._routing:
+            self.fields["reference"].setToolTip(
+                f"回流网络  {self.reference or _IDEAL_GROUND}" + ("" if drive else "，请在信号源中更改")
+            )
         for key, label_text in labels.items():
             self.labels[key].setText(label_text)
-        for key, control in self.fields.items():
+        for key in self.errors:
+            control = self.fields[key]
             visible = key in active
             if reset or not visible:
                 self._error(key, "")
@@ -786,7 +975,7 @@ class PadEditor(QWidget):
             QTimer.singleShot(0, self, partial(self._reveal, key))
 
     def _reveal(self, key):
-        if self.fields[key].hasFocus():
+        if key != "port" and self.fields[key].hasFocus():
             self.scroll.ensureWidgetVisible(self.rows[key], 2, 5)
 
     def _status(self):
@@ -866,7 +1055,9 @@ class PadEditor(QWidget):
         if self.item is None or key not in self.fields:
             return False
         available = self.field_available(key)
-        if not available:
+        if not available and key in ("return_pin", "pick_return", "measure_return"):
+            key = "reference" if self._physical else "physical"
+        elif not available:
             key = (
                 "shape"
                 if isinstance(self.item, Drive)
@@ -877,6 +1068,8 @@ class PadEditor(QWidget):
         editor.setFocus(Qt.ShortcutFocusReason)
         if isinstance(editor, _Value):
             editor.select_number()
+        elif isinstance(editor, _ReturnPin):
+            editor.lineEdit().selectAll()
         self._reveal(key)
         QTimer.singleShot(0, self, partial(self._reveal, key))
         return available

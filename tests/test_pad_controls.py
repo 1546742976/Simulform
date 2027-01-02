@@ -106,11 +106,119 @@ def test_menu_source_and_ctrl_load_follow_edits_and_removal(window, engine):
     settled(w)
     assert ctrl.groups["SDA"].drive.duty_pct == 35 and z.readings[1].capture is cap
     click(w, "J4.4", Qt.ShiftModifier)
-    assert ctrl.active[0].name == "U1.8" and ctrl.groups["SDA"].count == 2
+    assert ctrl.active[0].name == "J4.4" and ctrl.groups["SDA"].count == 3
+    assert len(ctrl.groups["SDA"].sources) == 2 and len(z.points) == 2
+    assert e.parallel_warning.isVisible()
+    e.remove_button.click()
+    settled(w)
+    assert ctrl.groups["SDA"].count == 2 and ctrl.groups["SDA"].source == "U1.8"
+    click(w, "U1.8")
     e.remove_button.click()
     settled(w)
     assert len(z.points) == 2 and not z.scope.selected
     assert all("添加信号源" in r.reason for r in z.readings.values())
+
+
+def test_multiple_sources_and_loads_switch_preserve_settings_and_returns(window, tmp_path):
+    w, ctrl = window, window.ports
+    click(w, "J1.1", Qt.ShiftModifier)
+    e = ctrl.editor
+    enter(e, "amplitude", "1.8")
+    enter(e, "frequency_hz", "190k")
+    assert ctrl.groups["+5V"].physical
+    assert e.fields["return_pin"].currentText() == "自动 · J1.2"
+    click(w, "J2.1", right=True)
+    next(a for a in ctrl.popup.actions() if a.text().startswith("添加信号源")).trigger()
+    ctrl.popup.hide()
+    enter(e, "phase_deg", "45")
+    enter(e, "frequency_hz", "220k")
+    click(w, "J3.1", Qt.ControlModifier)
+    enter(e, "resistance_ohm", "330")
+    click(w, "C2.1", Qt.ControlModifier)
+    enter(e, "resistance_ohm", "470")
+    circuit = ctrl.groups["+5V"]
+    assert circuit.count == 4
+    assert [drive.frequency_hz for _, drive in circuit.sources] == [190e3, 220e3]
+    assert [drive.amplitude for _, drive in circuit.sources] == [1.8, 3.3]
+    assert [load.resistance_ohm for _, load in circuit.loads] == [330, 470]
+    assert [p.name for p, _, _ in ctrl.ports()] == ["J1.1", "J2.1", "J3.1", "C2.1"]
+    assert len(w.waves.points) == 4
+    selector = e.fields["port"]
+    assert selector.count() == 4
+    selector.setCurrentIndex(0)
+    assert e.item == circuit.drive and ctrl.active[0].name == "J1.1"
+    selector.setCurrentIndex(1)
+    assert e.item.phase_deg == 45 and e.fields["return_pin"].currentText() == "自动 · J2.2"
+    e.fields["pick_return"].click()
+    click(w, "C2.2")
+    selector.setCurrentIndex(2)
+    assert ctrl.active[1] == "load" and e.item.resistance_ohm == 330
+    click(w, "C3.2", right=True)
+    next(a for a in ctrl.popup.actions() if "回流焊盘" in a.text()).trigger()
+    ctrl.popup.hide()
+    updated = ctrl.groups["+5V"]
+    assert updated.return_id("J3.1", "load") == "C3.2"
+    assert updated.return_id("J2.1", "source") == "C2.2"
+    assert updated.return_id("J1.1", "source") == ""
+    assert w.waves.paired
+    w.waves.toggle_paired()
+    assert not w.waves.paired
+    w.project.path = tmp_path / "同网并联.sform"
+    assert w.save()
+    w.waves.toggle_paired()
+    w.install(Project.load(w.project.path))
+    assert not w.waves.paired and not w.waves.vi_button.isChecked()
+    assert not w.dirty and ctrl.groups["+5V"] == updated
+    assert selector.currentData() == ("J3.1", "load")
+    assert e.fields["return_pin"].currentData() == "C3.2"
+    selector.setCurrentIndex(1)
+    assert e.fields["return_pin"].currentData() == "C2.2"
+    ctrl.remove(w.project.board.pad("J1.1"), "source")
+    assert ctrl.groups["+5V"].drive.phase_deg == 45
+    assert not w.waves.paired
+    assert selector.count() == 3 and not e.parallel_warning.isVisible()
+    assert e.fields["return_pin"].currentData() == "C2.2"
+
+
+def test_return_pick_cancellation_wrong_net_search_and_mode_switch(window):
+    w, ctrl = window, window.ports
+    click(w, "J1.1", Qt.ShiftModifier)
+    e = ctrl.editor
+    pick, pin = e.fields["pick_return"], e.fields["return_pin"]
+    pick.click()
+    assert pick.isChecked() and w.view.port_mode == "return"
+    assert w.view.highlight == "GND"
+    click(w, "U1.8")
+    assert w.view.port_mode == "return" and not ctrl.groups["+5V"].returns
+    assert len(w.waves.points) == 1
+    QTest.keyClick(w.view, Qt.Key_Escape)
+    assert not pick.isChecked() and not w.view.port_mode and w.view.highlight == "+5V"
+    pick.click()
+    click(w, "J2.2")
+    assert pin.currentData() == "J2.2" and not w.view.port_mode
+    assert any(key == "回" and xy == w.project.board.pad("J2.2").pos for key, xy, *_ in w.view.port_markers)
+    pin.lineEdit().setFocus()
+    pin.lineEdit().selectAll()
+    QTest.keyClicks(pin.lineEdit(), "j3.2")
+    QTest.keyClick(pin.lineEdit(), Qt.Key_Return)
+    assert ctrl.groups["+5V"].return_id("J1.1", "source") == "J3.2"
+    e.fields["physical"].setCurrentIndex(1)
+    assert not ctrl.groups["+5V"].physical and not e.field_available("pick_return")
+    assert not any(key == "回" for key, *_ in w.view.port_markers)
+    e.fields["physical"].setCurrentIndex(0)
+    assert pin.currentData() == "J3.2"
+    pin.setCurrentIndex(0)
+    assert pin.currentText() == "自动 · J1.2" and not ctrl.groups["+5V"].returns
+    click(w, "J2.1", Qt.ControlModifier)
+    assert e.field_available("reference")
+    pin.setCurrentIndex(pin.findData("C2.2"))
+    ref = e.fields["reference"]
+    ref.setCurrentIndex(ref.findData("SCL"))
+    assert ctrl.groups["+5V"].reference == "SCL" and not ctrl.groups["+5V"].returns
+    assert pin.findData("C2.2") == -1 and pin.findData("U1.7") > 0
+    ref.setCurrentIndex(ref.findData(""))
+    assert ctrl.groups["+5V"].physical and not pick.isEnabled()
+    assert "回流网络" in e.notes.text()
 
 
 def test_quick_find_placement_keyboard_and_layout(window):
@@ -199,11 +307,18 @@ def test_old_worker_cannot_publish_after_multiple_edits(window, engine, monkeypa
 
     monkeypatch.setattr(pad_transient, "solve_encoded", delayed)
     click(w, "U1.8", Qt.ShiftModifier)
+    # Allow the first return-plane mesh to finish in the worker without
+    # repeatedly taking back the GIL from the Qt event loop.
+    waiting = QEventLoop()
+    check = QTimer(waiting)
+    check.timeout.connect(
+        lambda: waiting.quit() if started.is_set() or not z.job and not z.queued else None
+    )
     try:
-        for _ in range(100):
-            if started.is_set():
-                break
-            QTest.qWait(15)
+        check.start(15)
+        QTimer.singleShot(10000, waiting, waiting.quit)
+        waiting.exec()
+        check.stop()
         assert started.is_set()
         for value in ("210k", "370k", "400k"):
             w.ports.editor.fields["frequency_hz"].setText(value)

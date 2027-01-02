@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from functools import partial
 
 from PySide6.QtCore import QObject, QPointF
 from PySide6.QtWidgets import QMenu
 
 from ..board import DesignError, Pad
-from ..signals.pad_setup import KEY, Circuit, circuits, default_reference, store, usable
+from ..signals.pad_setup import KEY, Circuit, circuits, default_reference, return_pad, store, usable
 from ..signals.pad_stimulus import Drive, Load
 from ..signals.report import PALETTE
 from .style import icon
 
 ROLES = {"source": "信号源", "load": "负载"}
+ROUTING = {"port", "physical", "reference", "return_pin", "pick_return"}
 
 
 class PadControls(QObject):
@@ -28,6 +30,9 @@ class PadControls(QObject):
         self.editor = None
         self.active = None
         self.field = None
+        self._candidates = {}
+        self._return_marker = None
+        self._before_return = None
         self.popup = QMenu(owner)
         self.view.portRequested.connect(self.request)
         self.menu = QMenu("焊盘信号源与负载", owner)
@@ -41,30 +46,45 @@ class PadControls(QObject):
         self.popup.hide()
         self.active = None
         self.field = None
+        self._candidates.clear()
+        self._return_marker = None
+        self._before_return = None
         if self.editor:
+            self.editor.picking(False)
             self.editor.hide()
         self.groups = circuits(self.owner.project)
 
     def begin(self, role, field=None):
         if self.owner.reader:
             return
+        self.cancel_pick()
         self.owner.editor.cancel_pick()
         self.waves.show_split(True)
         self.view.port_mode = role
         self.field = field
         self.view.setFocus()
-        self.owner.message(f"请点选放置{ROLES[role]}的焊盘，按 Esc 取消")
+        if role in ROLES:
+            self.owner.message(f"请点选放置{ROLES[role]}的焊盘，按 Esc 取消")
         self.waves.refresh_status()
 
     def cancel_pick(self):
         if self.view.port_mode:
             self.owner.message("已取消放置，右键焊盘可添加信号源或负载")
+        if self._before_return is not None:
+            previous, selected = self._before_return
+            self._before_return = None
+            self.owner.highlight(previous)
+            self.view.selected = selected
+            self.editor.picking(False)
         self.field = None
         self.view.port_mode = ""
         self.waves.refresh_status()
 
     def close_editor(self):
+        if self._before_return is not None:
+            self.cancel_pick()
         self.active = None
+        self._return_marker = None
         if self.editor:
             self.editor.hide()
         self.owner.adapt_layout()
@@ -81,6 +101,11 @@ class PadControls(QObject):
             self.editor.setMinimumWidth(286)
             self.editor.setMaximumWidth(410)
             self.editor.changed.connect(self.update_value)
+            self.editor.portRequested.connect(self.switch)
+            self.editor.physicalChanged.connect(self.change_mode)
+            self.editor.returnChanged.connect(self.change_return)
+            self.editor.pickReturnRequested.connect(self.pick_return)
+            self.editor.measureReturnRequested.connect(self.measure_return)
             self.editor.closeRequested.connect(self.close_editor)
             self.editor.removeRequested.connect(self.remove_active)
             self.owner.split.addWidget(self.editor)
@@ -93,6 +118,7 @@ class PadControls(QObject):
         self.active = pad, role
         self.owner.focus_mode = False
         self.editor.edit(pad, item, ["", *(k for k in self.board.nets if k != pad.net)], circuit.reference)
+        self.routing()
         self.owner.adapt_layout()
         if opening:
             self.owner.split.setSizes([0, max(320, self.owner.split.width() - 306), 0, 304])
@@ -102,6 +128,121 @@ class PadControls(QObject):
         self.owner.message(f"{pad.name}  ·  修改{ROLES[role]}参数后自动更新波形    Ctrl+S 保存工程")
         if field:
             self.editor.focus_field(field)
+
+    def routing(self):
+        """List contacts from the actual board. Duplicate pin names remain distinguishable."""
+        pad, role = self.active
+        group = self.groups[pad.net]
+        ports = {}
+        names = Counter((self.board.by_id[ident].name, key) for ident, key, _ in group.ports())
+        for ident, key, _ in group.ports():
+            contact = self.board.by_id[ident]
+            name = contact.name if names[contact.name, key] == 1 else f"{contact.name} ({ident})"
+            ports[ident, key] = f"{ROLES[key]}  ·  {name}  ·  {pad.net}"
+        ref = group.reference
+        choices = {}
+        if group.physical and ref:
+            if ref not in self._candidates:
+                contacts = [p for p in self.board.pads if p.net == ref and usable(p)]
+                counts = Counter(p.name for p in contacts)
+                self._candidates[ref] = {
+                    p.ident: p.name if counts[p.name] == 1 else f"{p.name}  ·  {p.ident}" for p in contacts
+                }
+            choices = self._candidates[ref]
+        selected = group.return_id(pad.ident, role)
+        auto = return_pad(self.board, group.with_return(pad.ident, role, ""), pad.ident, role)
+        self._return_marker = self.board.by_id.get(selected, auto) if group.physical else None
+        auto_name = choices[auto.ident] if auto else ""
+        self.editor.routing(ports, group.physical, choices, auto_name, selected if group.physical else "")
+
+    def switch(self, ident, role):
+        if not self.active:
+            return
+        pad = self.board.by_id.get(ident)
+        if not pad or pad.net != self.active[0].net or not self.groups[pad.net].item(ident, role):
+            return
+        self.cancel_pick()
+        layer = self.board.terminal_layer(pad)
+        self.view.selected = pad
+        self.owner.picked(pad)
+        if layer not in self.view.visible:
+            self.view.set_layer(layer)
+        self.view.highlight = pad.net
+        self.place(pad, role)
+        self.view.reveal_wave_marker()
+
+    def pick_return(self):
+        if not self.active or self.owner.reader:
+            return
+        if self._before_return is not None:
+            self.cancel_pick()
+            return
+        pad, role = self.active
+        group = self.groups[pad.net]
+        if not group.physical or not group.reference:
+            self.editor.picking(False)
+            self.editor.focus_field("reference")
+            return
+        self.begin("return")
+        self._before_return = self.view.highlight, self.view.selected
+        self.owner.highlight(group.reference)
+        self.editor.picking(True)
+        self.owner.message(
+            f"单击 {group.reference} 上的回流焊盘，连接到 {pad.name} 的{ROLES[role]}，按 Esc 取消"
+        )
+
+    def measure_return(self):
+        """Pin this port's actual negative contact while keeping the source editor open."""
+        if self.owner.reader:
+            return
+        self.cancel_pick()
+        if not self.active:
+            self.edit_field("source", "return_pin")
+        if not self.active:
+            return
+        pad = self._return_marker
+        if not pad or not self.groups[self.active[0].net].sources:
+            self.editor.focus_field("return_pin")
+            self.owner.message("请先添加信号源并选择板上回流焊盘")
+            return
+        panel = self.waves
+        layer = self.board.terminal_layer(pad)
+        existing = next((n for n, pt in panel.points.items() if pt.obj is pad and pt.layer == layer), None)
+        if existing is None and len(panel.points) >= len(PALETTE):
+            self.owner.message("8 个测点已满，请先移除一个再测回流")
+            return
+        if panel.source.currentData() not in ("auto", "pads"):
+            panel.source.setCurrentIndex(panel.source.findData("pads"))
+        if not panel.paired:
+            panel.toggle_paired()
+        panel.manual.pop(existing, None)
+        panel.channels.pop(existing, None)
+        self.measure(pad, layer)
+        self.owner.message(f"测量 {pad.name} 回流压降和流入铜面的总电流")
+
+    def change_mode(self, physical):
+        if self.active:
+            old = self.groups[self.active[0].net]
+            self._apply(old.with_reference(old.reference, physical))
+
+    def change_return(self, ident):
+        if not self.active:
+            return
+        pad, role = self.active
+        group = self.groups[pad.net]
+        if not group.physical:
+            return
+        if ident and ident not in self._candidates.get(group.reference, {}):
+            self.owner.highlight(group.reference)
+            self.owner.message(f"请选择 {group.reference} 上的电气焊盘，按 Esc 取消")
+            return
+        self.cancel_pick()
+        self._apply(group.with_return(pad.ident, role, ident))
+        pin = self._return_marker
+        if pin:
+            self.owner.message(
+                f"{pad.name} {ROLES[role]}   ·   {'手动' if ident else '自动'}回流到 {pin.name}（{pin.net}）"
+            )
 
     def response(self):
         if not self.active:
@@ -114,14 +255,19 @@ class PadControls(QObject):
         if panel.queued or panel.job or panel.pending_edit:
             self.editor.response(hint="正在更新焊盘响应…")
             return
+        extra = None
         for n, point in panel.points.items():
-            if point.obj is not pad or point.layer != self.board.terminal_layer(pad):
-                continue
             reading = panel.readings.get(n)
             if not reading:
-                break
+                continue
             info = reading.capture.info if reading.capture else {}
-            self.editor.response(n, info.get("response", {}).get(f"{n}.{role}"), reading.reason)
+            extra = info.get("port_response", {}).get(role, {}).get(pad.ident) or extra
+            if point.obj is not pad or point.layer != self.board.terminal_layer(pad):
+                continue
+            self.editor.response(n, info.get("response", {}).get(f"{n}.{role}") or extra, reading.reason)
+            return
+        if extra:
+            self.editor.response(metrics=extra)
             return
         self.editor.response(
             hint="8 个测点已满，移除一个再点此焊盘"
@@ -156,6 +302,10 @@ class PadControls(QObject):
     def request(self, pad, layer, action, global_position):
         if self.owner.reader or self.owner.editor.picking:
             return
+        if action == "return":
+            if self._before_return is not None:
+                self.change_return(pad.ident)
+            return
         if action != "menu":
             self.place(pad, action, field=self.field)
             return
@@ -164,13 +314,15 @@ class PadControls(QObject):
         menu.clear()
         menu.addSection(f"{pad.name}  ·  {pad.net}".replace("&", "&&"))
         circuit = self.groups.get(pad.net)
+        if self.active:
+            current, role = self.active
+            group = self.groups[current.net]
+            if group.physical and group.reference == pad.net:
+                title = f"设为 {current.name} {ROLES[role]}的回流焊盘".replace("&", "&&")
+                menu.addAction(icon("pins"), title, partial(self.change_return, pad.ident))
+                menu.addSeparator()
         for role, name in ROLES.items():
             item = circuit and circuit.item(pad.ident, role)
-            if role == "source" and circuit and circuit.source and not item:
-                existing = self.board.by_id[circuit.source]
-                label = f"编辑本网络信号源  ·  {existing.name}".replace("&", "&&")
-                menu.addAction(icon("power"), label, partial(self.place, existing, role))
-                continue
             title = ("编辑" if item else "添加") + name
             title += "\t" + ("Shift + 单击" if role == "source" else "Ctrl + 单击")
             menu.addAction(
@@ -198,12 +350,7 @@ class PadControls(QObject):
         panel = self.waves
         current = self.groups.get(pad.net)
         if current is None:
-            current = Circuit(pad.net, default_reference(self.board, pad.net))
-        if role == "source" and current.source and current.source != pad.ident:
-            other = self.board.by_id[current.source]
-            self.open_port(other, "source", field)
-            self.owner.message(f"{pad.net} 已在 {other.name} 放置信号源。更换位置前请移除原信号源。")
-            return
+            current = Circuit(pad.net, default_reference(self.board, pad.net), physical=True)
         created = current.item(pad.ident, role) is None
         if created:
             item = Drive() if role == "source" else Load()
@@ -216,6 +363,21 @@ class PadControls(QObject):
         # The package lead and its current sensor are on the component face,
         # even if the user clicked the opposite side of a plated hole.
         panel.add(pad, self.board.terminal_layer(pad), pad.pos, refresh=False)
+        # A source and load can share the positive pad but use different
+        # negative contacts. Keep the selected U/I pair after the editor closes.
+        group = self.groups[pad.net]
+        point = panel.points.get(panel.active)
+        if (
+            point
+            and point.obj is pad
+            and point.layer == self.board.terminal_layer(pad)
+            and group.item(pad.ident, "source")
+            and group.item(pad.ident, "load")
+        ):
+            if role == "load":
+                panel.channels[panel.active] = "负载电流"
+            elif panel.channels.get(panel.active, "").startswith("负载"):
+                panel.channels[panel.active] = "源电流"
         self.show_editor(pad, role, field)
         if created or panel.source.currentData() not in ("auto", "pads"):
             panel.ports_edited(pad.net, structural=True)
@@ -241,22 +403,31 @@ class PadControls(QObject):
         pad, role = self.active
         if isinstance(item, Drive) != (role == "source"):
             return
+        self._apply(self.groups[pad.net].connect(pad, item, reference))
+
+    def _apply(self, new):
+        pad, _ = self.active
         old = self.groups[pad.net]
+        if new == old:
+            return
+        remap = (old.reference, old.physical, old.returns) != (new.reference, new.physical, new.returns)
         try:
-            new = old.connect(pad, item, reference)
-            if new == old:
-                return
             self.commit(new)
         except DesignError as exc:
+            self.show_editor(*self.active)
             self.owner.message(str(exc))
             return
+        if remap:
+            self.cancel_pick()
+            self.routing()
+            self.waves.markers()
         panel = self.waves
         if not any(p.obj.net == pad.net for p in panel.points.values()) and len(panel.points) < len(
             PALETTE
         ):
             panel.add(pad, self.board.terminal_layer(pad), pad.pos, refresh=False)
             panel.draw()
-        panel.ports_edited(pad.net)
+        panel.ports_edited(pad.net, remap=remap)
 
     def remove_active(self):
         if self.active:
@@ -271,28 +442,41 @@ class PadControls(QObject):
         self.commit(old.remove(pad.ident, role))
         if self.active and self.active[0] is pad and self.active[1] == role:
             self.close_editor()
+        elif self.active and self.active[0].net == pad.net:
+            self.routing()
         self.waves.ports_edited(pad.net, structural=True)
         self.owner.message(f"已移除 {pad.name} 的{ROLES[role]}，测点保留")
 
     def ports(self):
         for circuit in self.groups.values():
-            if circuit.drive:
-                yield self.board.by_id[circuit.source], "source", circuit.drive
-            for pin, load in circuit.loads:
-                yield self.board.by_id[pin], "load", load
+            for pin, role, item in circuit.ports():
+                yield self.board.by_id[pin], role, item
 
     def open_port(self, pad, role, field=None):
         if self.board.by_id.get(pad.ident) is not pad:
             return
+        self.cancel_pick()
         self.view.selected = pad
         self.view.focus_at(pad.pos, self.board.terminal_layer(pad), pad.net, zoom=1.2)
         self.place(pad, role, field=field)
 
     def edit_field(self, role, field):
+        point = self.waves.points.get(self.waves.active)
+        group = self.groups.get(point.obj.net) if point else None
+        if field in ROUTING:
+            if self.active:
+                role = self.active[1]
+            elif group:
+                contact = next((k for pin, k, _ in group.ports() if pin == point.obj.ident), None)
+                role = contact or ("source" if group.sources else "load")
+            elif self.groups and not any(c.sources for c in self.groups.values()):
+                role = "load"
         if self.active and self.active[1] == role:
             self.show_editor(self.active[0], role, field)
             return
-        point = self.waves.points.get(self.waves.active)
+        if group and isinstance(point.obj, Pad) and group.item(point.obj.ident, role):
+            self.open_port(point.obj, role, field)
+            return
         for local in (True, False):
             for pad, key, _ in self.ports():
                 if key == role and (not local or point and pad.net == point.obj.net):
@@ -323,6 +507,9 @@ class PadControls(QObject):
         for pad, role, _ in self.ports():
             label = "源" if role == "source" else "载"
             tags[pad.ident] = tags.get(pad.ident, "") + label
+        if self._return_marker:
+            key = self._return_marker.ident
+            tags[key] = tags.get(key, "") + "回"
         result = []
         for number, pos, layer, tint, active in markers:
             obj = points[number].obj
@@ -332,7 +519,7 @@ class PadControls(QObject):
         for key, text in tags.items():
             pad = self.board.by_id[key]
             layer = self.view.layer if self.view.layer in pad.layers else self.board.terminal_layer(pad)
-            tint = "#66e4cc" if "源" in text else "#ffd080"
+            tint = "#b3caff" if text == "回" else "#66e4cc" if "源" in text else "#ffd080"
             result.append((text, pad.pos, layer, tint, bool(self.active and self.active[0] is pad)))
         return result
 
@@ -360,6 +547,8 @@ class PadControls(QObject):
             data[KEY],
             probes=probes,
             separate=bool(panel.scope.separate),
+            paired=panel.paired,
+            paired_override=panel._paired_override,
             active=panel.active,
             editing=editing,
         )
@@ -385,6 +574,9 @@ class PadControls(QObject):
 
         panel = self.waves
         data = self.owner.project.analysis[KEY]
+        default_paired = any(len(group.sources) > 1 for group in self.groups.values())
+        panel.paired = data["paired"] if type(data.get("paired")) is bool else default_paired
+        panel._paired_override = data.get("paired_override") is True
         probes = data.get("probes")
         if probes is None:
             for pad, _, _ in self.ports():

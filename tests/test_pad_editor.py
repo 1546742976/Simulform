@@ -227,6 +227,40 @@ def test_narrow_dark_panel_focus_and_close_keep_accepted_edit(panel, app):
         theme(app, previous)
 
 
+def test_switch_and_return_controls_keep_narrow_panel_and_unknown_drafts_safe(panel, app):
+    switches, returns = [], []
+    panel.portRequested.connect(lambda pin, role: switches.append((pin, role)))
+    panel.returnChanged.connect(returns.append)
+    ports = {("U1.8", "source"): "信号源 U1.8", ("J4.4", "source"): "信号源 J4.4"}
+    contacts = {"g1": "J1.2", "g2": "J2.2", "g3": "U1." + "4" * 130}
+    panel.routing(ports, True, contacts, "J1.2", "")
+    assert panel.focus_field("return_pin")
+    app.processEvents()
+    pin = panel.fields["return_pin"]
+    assert pin.currentText() == "自动 · J1.2"
+    assert not panel.scroll.horizontalScrollBar().maximum()
+    pin.lineEdit().selectAll()
+    QTest.keyClicks(pin.lineEdit(), "unconnected")
+    QTest.keyClick(pin.lineEdit(), Qt.Key_Return)
+    assert pin.currentText() == "自动 · J1.2" and not returns
+    choose(pin, "g2")
+    assert returns == ["g2"]
+    panel.routing(ports, True, contacts, "J1.2", "g2")
+    assert not switches and returns == ["g2"]
+    panel.fields["port"].setCurrentIndex(1)
+    assert switches == [("J4.4", "source")]
+    panel.response(
+        2, dict(low_v=1.9, high_v=2.3, low_return_v=-0.0015, high_return_v=0.002, mean_w=1.0, peak_a=0.2)
+    )
+    assert panel.readouts["low_return_v"].text() == "-1.5 mV"
+    assert panel.readouts["high_return_v"].text() == "2 mV"
+    panel.response(2, dict(min_a=-0.004, peak_a=0.012))
+    assert "倒灌" in panel.parallel_warning.text() and "-4 mA" in panel.parallel_warning.text()
+    panel.response(2, dict(low_v=1.9, high_v=2.3, mean_w=1.0, peak_a=0.2))
+    assert "倒灌" not in panel.parallel_warning.text()
+    assert panel.readouts["low_return_v"].isHidden() and panel.readout_labels["high_return_v"].isHidden()
+
+
 def test_invalid_keystrokes_undo_prefixes_without_replacing_draft(panel):
     changes = []
     panel.changed.connect(lambda item, _: changes.append(item.duty_pct))
