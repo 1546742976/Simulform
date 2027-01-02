@@ -47,8 +47,8 @@ def test_pad_assignments_persist_but_do_not_change_dc_signature(tmp_path):
     assert p.signature(p.index) == before
     p.save(tmp_path / "自定义激励.sform")
     assert circuits(Project.load(p.path)) == {c.net: c}
-    with pytest.raises(DesignError, match="已有信号源"):
-        c.connect(p.board.pad("J4.4"), Drive())
+    two = c.connect(p.board.pad("J4.4"), Drive())
+    assert two.count == 3 and len(two.sources) == 2 and two.remove("J4.4", "source") == c
     with pytest.raises(DesignError, match="同|当前"):
         c.connect(p.board.pad("J4.3"), Load())
     cleared = c.remove("U1.8", "source").remove("J4.4", "load")
@@ -63,9 +63,11 @@ def test_manual_config_values_and_pins_checked_before_simulation():
     for key, value in (
         ("net", "SCL"),
         ("reference", "SDA"),
-        ("drive", {"frequency_hz": "1k"}),
+        ("sources", [{"pad": "U1.8", "drive": {"frequency_hz": "1k"}}]),
         ("source", "U1.7"),
-        ("drive", {"shape": "square\n.end"}),
+        ("sources", [{"pad": "U1.8", "drive": {"shape": "square\n.end"}}]),
+        ("physical", 1),
+        ("physical", "true"),
         ("loads", [{"pad": "J4.3", "load": {}}]),
         ("loads", [{"pad": [], "load": {}}]),
         ("source", ""),
@@ -169,7 +171,7 @@ def test_editing_only_recalculates_affected_net_and_reuses_copper(monkeypatch, e
     monkeypatch.setattr(pad_transient, "build_network", watch)
     store(p, {a.net: a, b.net: b})
     first = worker.solve(p, None, points)
-    second = replace(a, drive=replace(a.drive, frequency_hz=700e3))
+    second = a.connect(p.board.pad("U1.8"), replace(a.drive, frequency_hz=700e3))
     store(p, {a.net: second, b.net: b})
     after = worker.solve(p, None, points)
     assert calls == ["SDA", "SCL"]
