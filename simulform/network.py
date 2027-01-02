@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import pi
 
 import numpy as np
@@ -14,7 +14,7 @@ from scipy.sparse.csgraph import connected_components
 from .board import Board, DesignError
 from .copper import GRID, check_terminals, circuit_shorts, physical_copper
 from .mesh import MAX_VERTICES, gradients, triangulate
-from .scenario import Materials, Scenario, resolve
+from .scenario import Link, Materials, Pins, Scenario, Settings, resolve
 
 
 class Nodes:
@@ -75,20 +75,32 @@ class Network:
         return len(self.components)
 
 
-def _electrodes(board, case, nets, materials):
+@dataclass
+class Contacts:
+    """Each entry is one metal contact, possibly bonding several pads."""
+
+    groups: list[Pins]
+    links: list[Link] = field(default_factory=list)
+
+    def pins(self):
+        for group in self.groups:
+            yield from group
+        for link in self.links:
+            yield link.a
+            yield link.b
+
+
+def _electrodes(board, ports, nets, materials):
     groups = Nodes()
     pads = {}
-    for pin in case.pins():
+    for pin in ports.pins():
         p = board.pad(pin)
         if p.ident not in pads:
             pads[p.ident] = groups.new()
-    for obj in [case.source, *case.loads]:
-        if getattr(obj, "distribution", "bonded") == "equal":
-            continue
-        for group in [obj.positive, obj.negative]:
-            first = pads[board.pad(group[0]).ident]
-            for pin in group[1:]:
-                groups.unite(first, pads[board.pad(pin).ident])
+    for group in ports.groups:
+        first = pads[board.pad(group[0]).ident]
+        for pin in group[1:]:
+            groups.unite(first, pads[board.pad(pin).ident])
     contacts = defaultdict(list)
     branches = []
     # Active component terminals are ideal metal across the pad face. Each
@@ -128,7 +140,7 @@ def _electrodes(board, case, nets, materials):
                     )
                 )
             prev = node, side
-    for link in case.links:
+    for link in ports.links:
         a, b = board.pad(link.a), board.pad(link.b)
         xy = ((a.pos[0] + b.pos[0]) / 2, (a.pos[1] + b.pos[1]) / 2)
         branches.append(
@@ -172,11 +184,13 @@ def _domains(key, copper, contacts, groups):
         yield part, tree, contacts, ids
 
 
-def _mesh(domains, groups, h):
+def _mesh(domains, groups, h, checkpoint=None):
     bases = []
     flats = []
     next_node = len(groups.parent)
     for key, part, tree, contacts, touched in domains:
+        if checkpoint:
+            checkpoint()
         if len(touched) == 1:
             flats.append((key, part, next(iter(touched))))
             continue
@@ -209,23 +223,33 @@ def _connect(n, nodes, branches):
     return connected_components(graph, directed=False)[1]
 
 
-def assemble(board: Board, case: Scenario, notify=lambda *_: None) -> Network:
-    nets = case.validate(board)
-    mat = resolve(board, case.settings, nets)
-    notify(8, "正在合并走线、铜皮和孔壁")
+def contact_planes(board, nets, ports, checkpoint=None):
+    """Validate the entire conductor even when all ports share a single contact."""
     planes = physical_copper(board, nets)
-    check_terminals(board, case, planes)
-    groups, pads, contacts, branches = _electrodes(board, case, nets, mat)
+    if checkpoint:
+        checkpoint()
+    check_terminals(board, ports, planes)
     for a, b, k, region in circuit_shorts(board, planes, nets):
         pt = region.representative_point()
         raise DesignError(f"L{k + 1} {a} 与 {b} 铜面重叠 ({pt.x:.3f}, {pt.y:.3f}) mm")
+    return planes
+
+
+def mesh_contacts(
+    board: Board, settings: Settings, nets, ports: Contacts, notify=lambda *_: None, *, checkpoint=None
+) -> Network:
+    """Mesh copper connected to either of the first two contact groups."""
+    mat = resolve(board, settings, nets)
+    notify(8, "正在合并走线、铜皮和孔壁")
+    planes = contact_planes(board, nets, ports, checkpoint)
+    groups, pads, contacts, branches = _electrodes(board, ports, nets, mat)
     notify(25, "正在划分铜面网格")
     domains = [
         (key, *domain)
         for key, c in planes.items()
         for domain in _domains(key, c, contacts.get(key), groups)
     ]
-    pieces, count, flat = _mesh(domains, groups, case.settings.mesh_mm)
+    pieces, count, flat = _mesh(domains, groups, settings.mesh_mm, checkpoint)
     # Collapse equipotential contact nodes only after every touched layer was seen.
     names = sorted(nets)
     total = sum(len(p[2]) for p in pieces)
@@ -253,16 +277,9 @@ def assemble(board: Board, case: Scenario, notify=lambda *_: None) -> Network:
     def node_of(name):
         return terminals[board.pad(name).ident]
 
-    plus, minus = node_of(case.source.positive[0]), node_of(case.source.negative[0])
+    plus = node_of(ports.groups[0][0])
+    minus = node_of(ports.groups[1][0]) if len(ports.groups) > 1 else plus
     comp = _connect(count, nodes, branches)
-    if comp[plus] == comp[minus]:
-        raise DesignError("电源正负端已被所选铜面或串联器件直接连通，请检查短路和端子")
-    for load in case.loads:
-        for pins, anchor, label in [(load.positive, plus, "供电"), (load.negative, minus, "回流")]:
-            for pin in pins:
-                if comp[node_of(pin)] != comp[anchor]:
-                    p = board.pad(pin)
-                    raise DesignError(f"{load.name} {label}断路，{p.name} ({p.net}) 未连接到电源{label}端")
     active = np.isin(comp[nodes[:, 0]], [comp[plus], comp[minus]])
     xy, nodes, layers, net_ids = xy[active], nodes[active], layers[active], net_ids[active]
     area, grad = gradients(xy)
@@ -285,3 +302,28 @@ def assemble(board: Board, case: Scenario, notify=lambda *_: None) -> Network:
         flat,
         [],
     )
+
+
+def assemble(board: Board, case: Scenario, notify=lambda *_: None) -> Network:
+    nets = case.validate(board)
+    ports = Contacts([case.source.positive, case.source.negative], case.links)
+    for load in case.loads:
+        for group in (load.positive, load.negative):
+            if load.distribution == "equal":
+                ports.groups.extend((pin,) for pin in group)
+            else:
+                ports.groups.append(group)
+    network = mesh_contacts(board, case.settings, nets, ports, notify)
+    comp = network.components
+    if comp[network.plus] == comp[network.minus]:
+        raise DesignError("电源正负端已被所选铜面或串联器件直接连通，请检查短路和端子")
+    for load in case.loads:
+        for pins, anchor, label in [
+            (load.positive, network.plus, "供电"),
+            (load.negative, network.minus, "回流"),
+        ]:
+            for pin in pins:
+                p = board.pad(pin)
+                if comp[network.terminals[p.ident]] != comp[anchor]:
+                    raise DesignError(f"{load.name} {label}断路，{p.name} ({p.net}) 未连接到电源{label}端")
+    return network
