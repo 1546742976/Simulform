@@ -9,6 +9,7 @@ import pytest
 import shapely as sh
 
 from simulform.board import Board, Component, DesignError, Layer, Pad, Region, Trace, Via
+from simulform.demo import reference_board
 from simulform.project import Project
 from simulform.signals import pad_network
 from simulform.signals.pad_network import build_network
@@ -34,6 +35,161 @@ def coupon(layers=1):
 
 def trace(name, *points, k=0, width=0.4):
     return Trace(name, "SIG", k, points, width)
+
+
+def oriented(net, probe):
+    """Endpoints in the sensor's positive direction, not necessarily the graph traversal."""
+    index, sign, text = net.sensors[probe]
+    edge = net.edges[index]
+    assert sign in (-1, 1) and "为正" in text
+    return (edge.a, edge.b) if sign == 1 else (edge.b, edge.a)
+
+
+def test_drives_alone_keep_their_physical_path_and_probe_polarity():
+    b = coupon()
+    a, z = b.pads
+    wire = trace("trunk", a.pos, z.pos)
+    b.traces = [wire]
+    taps = [Spot(1, wire, 0, (6, 8)), Spot(2, wire, 0, (14, 8))]
+    p = Project.create(b)
+    for first, second in ((a, z), (z, a)):
+        net = build_network(p, first, [], taps, "", sources=[second])
+        assert not net.loads and net.source == net.sources[first.ident] == 1
+        assert net.sources[second.ident] != net.source and len(net.edges) == 3
+        assert oriented(net, 1) == (net.sources["A"], net.probes[1])
+        assert oriented(net, 2) == (net.probes[1], net.probes[2])
+        assert net.positions[net.probes[2]] == (14, 8, 0)
+        assert len(net.positions) == 4
+
+
+def test_independent_drives_and_loads_at_a_junction_keep_distinct_sensors():
+    b = coupon()
+    a, z = b.pads
+    c, d = pad("C", 10, 16), pad("D", 10, 2)
+    b.pads.extend((c, d))
+    middle = (10, 8)
+    trunk = trace("trunk", a.pos, z.pos)
+    up = trace("up", middle, c.pos)
+    down = trace("down", d.pos, middle)
+    b.traces = [trunk, up, down]
+    b.declared_nets.add("GND")
+    taps = [Spot(i, wire, 0, middle) for i, wire in enumerate(b.traces, 1)]
+    p = Project.create(b)
+    for first, second in ((a, z), (z, a)):
+        net = build_network(p, first, [c, d, z], taps, "GND", sources=[second], physical=True)
+        node = net.probes[1]
+        assert node == net.probes[2] == net.probes[3]
+        assert net.loads["B"] == net.sources["B"]
+        assert oriented(net, 1) == (net.sources["A"], node)
+        assert oriented(net, 2) == (node, net.loads["C"])
+        assert oriented(net, 3) == (net.loads["D"], node)
+        assert net.positions[node] == (*middle, 0)
+        assert "不计回流阻抗" not in "".join(net.notes) and "实际铜阻" in "".join(net.notes)
+
+
+def test_reversed_subdivision_and_passive_pad_use_the_local_drawing_direction():
+    b = coupon()
+    a, z = b.pads
+    testpoint = pad("TP", 11, 8)
+    b.pads.append(testpoint)
+    wire = trace("reversed", (12, 8), (6, 8))
+    b.traces = [trace("left", a.pos, (6, 8)), wire, trace("right", (12, 8), z.pos)]
+    taps = [Spot(1, wire, 0, (8, 8)), Spot(2, testpoint, 0, testpoint.pos)]
+    net = build_network(Project.create(b), a, [z], taps, "")
+    assert len(net.edges) == 3
+    assert oriented(net, 1) == (net.probes[2], net.probes[1])
+    assert oriented(net, 2) == (net.loads["B"], net.probes[2])
+
+
+def test_closed_polyline_keeps_both_paths_for_backfeed():
+    b = coupon()
+    a, z = b.pads
+    ring = trace("ring", (10, 4), (2, 4), a.pos, (2, 12), (18, 12), z.pos, (18, 4), (10, 4))
+    b.traces = [ring]
+    tap = Spot(1, ring, 0, (10, 4))
+    net = build_network(Project.create(b), z, [], [tap], "", sources=[a])
+    assert len(net.edges) == 3
+    assert oriented(net, 1) == (net.sources["B"], net.probes[1])
+    lengths = sorted(e.r_ohm * 0.035 * ring.width / 1.724e-5 for e in net.edges)
+    assert lengths == pytest.approx([12, 12, 24])
+    # A single cut opens the ring but leaves its copper geometrically connected.
+    b.holes.append(sh.box(7, 3, 8, 5))
+    single = build_network(Project.create(b), z, [], [], "", sources=[a])
+    assert len(single.edges) == 1 and single.edges[0].r_ohm == pytest.approx(1.724e-5 * 24 / (0.035 * 0.4))
+    b.holes.append(sh.box(6, 11, 9, 13))
+    with pytest.raises(DesignError, match="信号源 A .*断路"):
+        build_network(Project.create(b), z, [], [], "", sources=[a])
+
+
+def test_disconnected_second_drive_and_foreign_shorts_are_blocking():
+    b = coupon()
+    a, z = b.pads
+    with pytest.raises(DesignError, match="信号源 B .*断路"):
+        build_network(Project.create(b), a, [], [], "", sources=[z])
+    b = coupon()
+    a, z = b.pads
+    b.traces = [trace("wire", a.pos, z.pos), Trace("ground", "GND", 0, ((10, 3), (10, 13)), 0.5)]
+    with pytest.raises(DesignError, match="GND.*短路"):
+        build_network(Project.create(b), a, [], [], "GND", sources=[z], physical=True)
+
+
+@pytest.mark.parametrize("bypass", [False, True])
+def test_signal_sheet_has_finite_resistance_and_interpolated_probes(bypass):
+    """The reference strip is exactly 10 mΩ, including when it bypasses a drawn trace."""
+    b = reference_board()
+    a, z = b.pad("J1.1"), b.pad("J2.1")
+    region = next(r for r in b.regions if r.net == "+5V")
+    middle = ((a.pos[0] + z.pos[0]) / 2, 8)
+    taps = [Spot(1, region, 0, middle), Spot(2, a, 0, a.pos), Spot(3, z, 0, z.pos)]
+    if bypass:
+        b.traces.append(Trace("parallel", "+5V", 0, (a.pos, z.pos), 0.2))
+        taps.append(Spot(4, b.traces[0], 0, middle))
+    p = Project.create(b)
+    for first, second in ((a, z), (z, a)):
+        net = build_network(p, first, [second], taps, "GND", physical=True)
+        assert net.source == 1 and len(net.edges) == 1 and not net.missing
+        edge = net.edges[0]
+        assert edge.r_ohm == pytest.approx(0.01, rel=1e-6)
+        assert edge.c_f == edge.l_h == 0
+        assert net.voltages[1] == pytest.approx({1: 0.5, 2: 0.5})
+        assert net.currents[2] == pytest.approx({net.probes[2]: 100.0, net.probes[3]: -100.0})
+        assert net.currents[3] == pytest.approx({net.probes[2]: -100.0, net.probes[3]: 100.0})
+        assert 1 not in net.currents and "等电位" not in "".join(net.notes)
+        if bypass:
+            assert net.voltages[4] == pytest.approx(net.voltages[1])
+
+
+def test_probing_an_open_stub_does_not_short_the_supply_plane():
+    b = coupon()
+    a, z = b.pads
+    b.regions = [Region("plate", "SIG", 0, sh.box(1, 7.5, 19, 8.5))]
+    stub = trace("stub", (10, 8), (10, 14))
+    b.traces = [stub]
+    b.declared_nets.add("GND")
+    project = Project.create(b)
+    before = build_network(project, a, [z], [], "GND", physical=True)
+    after = build_network(project, a, [z], [Spot(1, stub, 0, (10, 12))], "GND", physical=True)
+    assert len(after.edges) == 1 and after.edges[0].r_ohm > 0.0
+    assert after.edges[0].r_ohm == pytest.approx(before.edges[0].r_ohm, rel=1e-8)
+    assert after.voltages[1] == pytest.approx({1: 0.5, 2: 0.5}, abs=0.001)
+
+
+def test_multi_terminal_sheet_preserves_common_mode_and_source_to_source_conduction():
+    b = coupon()
+    a, z = b.pads
+    c = pad("C", 10, 14)
+    b.pads.append(c)
+    b.regions = [Region("plate", "SIG", 0, sh.box(1, 4, 19, 16))]
+    b.declared_nets.add("GND")
+    taps = [Spot(i, pin, 0, pin.pos) for i, pin in enumerate(b.pads, 1)]
+    taps.append(Spot(4, b.regions[0], 0, (10, 8)))
+    net = build_network(Project.create(b), a, [c], taps, "GND", sources=[z], physical=True)
+    assert net.sources == {"A": 1, "B": 2} and net.loads == {"C": 3}
+    assert len(net.edges) == 3 and set(net.positions) == {1, 2, 3}
+    assert sum(net.voltages[4].values()) == pytest.approx(1.0)
+    assert all(sum(row.values()) == pytest.approx(0.0, abs=1e-9) for row in net.currents.values())
+    for edge in net.edges:
+        assert 1.0 / edge.r_ohm == pytest.approx(-net.currents[edge.a][edge.b])
 
 
 def test_branched_single_layer_and_exact_probe_on_bent_trace():
@@ -149,6 +305,11 @@ def test_layer_change_requires_actual_plating_and_preserves_barrel_taps():
         edge = next(e for e in net.edges if {e.a, e.b} == ends)
         assert edge.r_ohm == pytest.approx(1.724e-5 * 0.235 / (math.pi * 0.02 * 0.32))
         assert edge.l_h == edge.c_f == 0
+    for first, second in ((a, b1), (b1, a)):
+        net = build_network(p, first, [], taps, "", sources=[second])
+        assert oriented(net, 10) == oriented(net, 11) == (net.probes[10], net.probes[11])
+        assert oriented(net, 12) == (net.probes[11], net.probes[12])
+        assert net.positions[net.probes[11]] == (*via.pos, 1)
     assert len(build_network(p, a, [b1], [], "").edges) == 3
 
 
@@ -188,6 +349,26 @@ def test_parallel_paths_survive_reduction_and_edges_start_at_the_source():
     assert [(e.a, e.b) for e in net.edges] == [(1, 2), (1, 2)]
     assert net.loads[left.ident] == 2
     assert net.edges[0].r_ohm == pytest.approx(net.edges[1].r_ohm)
+
+
+def test_trace_shoulder_touching_pour_without_crossing_its_centreline():
+    b = coupon()
+    a, z = b.pads
+    b.traces = [trace("T", a.pos, (10, 8), width=0.8)]
+    b.regions = [Region("P", "SIG", 0, sh.box(9, 8.2, 19, 10))]
+    net = build_network(Project.create(b), a, [z], [], "")
+    assert len(net.edges) == 1 and net.edges[0].r_ohm > 0
+
+
+def test_unloaded_physical_source_still_checks_distant_shorts():
+    b = coupon()
+    a, z = b.pads
+    b.traces = [
+        trace("T", a.pos, (10, 1), z.pos),
+        Trace("ground", "GND", 0, ((2, 2), (18, 2)), 1),
+    ]
+    with pytest.raises(DesignError, match="短路"):
+        build_network(Project.create(b), a, [], [Spot(1, a, 0, a.pos)], "GND", physical=True)
 
 
 def test_source_only_does_not_extract_distant_copper(monkeypatch):
